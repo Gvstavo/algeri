@@ -171,6 +171,63 @@ static bool parse_args(int argc, char **argv, CliOptions *opt)
     return true;
 }
 
+static const char *planet_id(Planet p)
+{
+    return planet_is_valid(p) ? planet_ids[p] : NULL;
+}
+
+/* Adiciona o id do planeta, ou null quando não há senhor. */
+static void add_planet(cJSON *obj, const char *key, Planet p)
+{
+    const char *id = planet_id(p);
+    if (id) {
+        cJSON_AddStringToObject(obj, key, id);
+    } else {
+        cJSON_AddNullToObject(obj, key);
+    }
+}
+
+static cJSON *rulers_json(const PointRulers *r)
+{
+    cJSON *obj = cJSON_CreateObject();
+    add_planet(obj, "domicile", r->domicile);
+    add_planet(obj, "exaltation", r->exaltation);
+    add_planet(obj, "triplicity", r->triplicity);
+    add_planet(obj, "term", r->term);
+    add_planet(obj, "face", r->face);
+    add_planet(obj, "decan", r->decan);
+    return obj;
+}
+
+static cJSON *dignity_json(const EssentialDignity *d)
+{
+    cJSON *obj = cJSON_CreateObject();
+    cJSON_AddBoolToObject(obj, "domicile", d->domicile);
+    cJSON_AddBoolToObject(obj, "exaltation", d->exaltation);
+    cJSON_AddBoolToObject(obj, "triplicity", d->triplicity);
+    cJSON_AddBoolToObject(obj, "term", d->term);
+    cJSON_AddBoolToObject(obj, "face", d->face);
+    cJSON_AddBoolToObject(obj, "detriment", d->detriment);
+    cJSON_AddBoolToObject(obj, "fall", d->fall);
+    cJSON_AddBoolToObject(obj, "peregrine", d->peregrine);
+    cJSON_AddNumberToObject(obj, "score", d->score);
+    return obj;
+}
+
+static cJSON *almuten_json(const Almuten *a)
+{
+    cJSON *obj = cJSON_CreateObject();
+    cJSON *list = cJSON_AddArrayToObject(obj, "planets");
+    for (int i = 0; i < a->count; i++) {
+        const char *id = planet_id(a->planets[i]);
+        if (id) {
+            cJSON_AddItemToArray(list, cJSON_CreateString(id));
+        }
+    }
+    cJSON_AddNumberToObject(obj, "score", a->score);
+    return obj;
+}
+
 static cJSON *body_json(const BodyPosition *b, const char *id)
 {
     cJSON *obj = cJSON_CreateObject();
@@ -215,10 +272,20 @@ static cJSON *chart_json(const ChartInput *in, const ChartResult *r)
 
     cJSON_AddItemToObject(root, "cusps", cJSON_CreateDoubleArray(r->cusps, 12));
 
+    cJSON_AddItemToObject(angles, "asc_rulers", rulers_json(&r->asc_rulers));
+    cJSON_AddItemToObject(angles, "mc_rulers", rulers_json(&r->mc_rulers));
+
     cJSON *planets = cJSON_AddArrayToObject(root, "planets");
     for (int p = 0; p < PLANET_COUNT; p++) {
-        cJSON_AddItemToArray(planets, body_json(&r->planets[p], planet_ids[p]));
+        cJSON *body = body_json(&r->planets[p], planet_ids[p]);
+        cJSON_AddItemToObject(body, "rulers", rulers_json(&r->planet_rulers[p]));
+        cJSON_AddItemToObject(body, "dignity", dignity_json(&r->dignities[p]));
+        cJSON_AddItemToArray(planets, body);
     }
+
+    cJSON *almuten = cJSON_AddObjectToObject(root, "almuten");
+    cJSON_AddItemToObject(almuten, "asc", almuten_json(&r->almuten_asc));
+    cJSON_AddItemToObject(almuten, "mc", almuten_json(&r->almuten_mc));
 
     cJSON *nodes = cJSON_AddObjectToObject(root, "nodes");
     cJSON_AddItemToObject(nodes, "north", body_json(&r->north_node, NULL));

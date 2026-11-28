@@ -155,6 +155,23 @@ static void test_sect(void)
     TEST_ASSERT_FALSE(night.diurnal);
 }
 
+/* --- Dignidades no mapa -------------------------------------------------- */
+
+static void test_chart_fills_dignities(void)
+{
+    /* São Paulo, 1990-05-10 14:30 UT (diurno): Saturno 25° Capricórnio em
+       domicílio e no próprio termo (+7); Sol 19° Touro peregrino (−5);
+       ASC 27° Câncer com almuten Lua (6). */
+    ChartResult r = compute_ok(astro_julian_day(1990, 5, 10, 14.5), SP_LAT, SP_LON, NODE_TRUE);
+    TEST_ASSERT_TRUE(r.diurnal);
+    TEST_ASSERT_EQUAL_INT(7, r.dignities[PLANET_SATURN].score);
+    TEST_ASSERT_TRUE(r.dignities[PLANET_SUN].peregrine);
+    TEST_ASSERT_EQUAL(PLANET_MOON, r.asc_rulers.domicile);
+    TEST_ASSERT_EQUAL_INT(1, r.almuten_asc.count);
+    TEST_ASSERT_EQUAL(PLANET_MOON, r.almuten_asc.planets[0]);
+    TEST_ASSERT_EQUAL_INT(6, r.almuten_asc.score);
+}
+
 /* --- Validação e erros --------------------------------------------------- */
 
 static void test_invalid_input(void)
@@ -271,6 +288,7 @@ int main(void)
     RUN_TEST(test_polar_latitude_uses_equal_houses);
     RUN_TEST(test_nodes);
     RUN_TEST(test_sect);
+    RUN_TEST(test_chart_fills_dignities);
     RUN_TEST(test_invalid_input);
     RUN_TEST(test_period_boundaries);
     RUN_TEST(test_not_initialized);

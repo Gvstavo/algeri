@@ -71,7 +71,9 @@ add_custom_target(zoneinfo ALL DEPENDS ${ALGEDI_ZONEINFO_STAMP})
 # civetweb, libsodium (nem cjson/inih) aqui; isso pertence às camadas de fora.
 add_library(astro_core STATIC
   src/astro/astro_core.c
-  src/astro/ephem_adapter.c)
+  src/astro/ephem_adapter.c
+  src/astro/dignities.c
+  src/astro/tables/dignity_tables.c)
 target_include_directories(astro_core PUBLIC src/astro)
 target_link_libraries(astro_core PUBLIC swisseph tzcode)
 algedi_project_target(astro_core)
@@ -105,4 +107,9 @@ if(BUILD_TESTING)
     ALGEDI_TEST_EPHE_DIR="${CMAKE_SOURCE_DIR}/ephe")
   algedi_project_target(test_astro_core)
   add_test(NAME test_astro_core COMMAND test_astro_core)
+
+  add_executable(test_dignities tests/unit/test_dignities.c)
+  target_link_libraries(test_dignities PRIVATE astro_core unity)
+  algedi_project_target(test_dignities)
+  add_test(NAME test_dignities COMMAND test_dignities)
 endif()
