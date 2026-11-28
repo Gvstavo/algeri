@@ -74,6 +74,17 @@ bool ephem_calc_body(double jd_ut, EphemBody body, double xx[6], char *err, size
 bool ephem_houses(double jd_ut, double lat, double lon, char hsys,
                   double cusps[13], double ascmc[10], char *err, size_t err_len);
 
+/*
+ * Posição aparente de uma estrela fixa do sefstars.txt, pela designação de
+ * Bayer (ex.: "alTau"). Exige o mutex adquirido.
+ */
+bool ephem_fixed_star(double jd_ut, const char *nomenclature, double xx[6], char *err,
+                      size_t err_len);
+
+/* Magnitude de catálogo da estrela. Exige o mutex adquirido. */
+bool ephem_fixed_star_magnitude(const char *nomenclature, double *magnitude, char *err,
+                                size_t err_len);
+
 /* Dia juliano (UT, gregoriano). Cálculo puro: dispensa o mutex. */
 double ephem_julday(int year, int month, int day, double hour_ut);
 

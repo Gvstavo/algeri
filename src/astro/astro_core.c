@@ -3,8 +3,18 @@
 #include <math.h>
 #include <string.h>
 
+#include "aspects.h"
 #include "dignities.h"
 #include "ephem_adapter.h"
+#include "parts.h"
+#include "stars.h"
+#include "tables/fixed_stars.h"
+
+static const double default_moieties[PLANET_COUNT] = ASTRO_DEFAULT_MOIETIES;
+
+/* Magnitudes de catálogo, lidas uma vez no astro_init (sob o mutex) e lidas
+   em astro_compute também sob o mutex. */
+static double star_magnitudes[ASTRO_STAR_COUNT];
 
 /* Corpo do adaptador de cada planeta, na ordem do enum Planet. */
 static const EphemBody planet_bodies[PLANET_COUNT] = {
@@ -39,9 +49,33 @@ double astro_julian_day(int year, int month, int day, double hour_ut)
     return ephem_julday(year, month, day, hour_ut);
 }
 
+/* Lê as magnitudes da lista curada; também confere que o sefstars.txt existe
+   e contém todas as estrelas. */
+static bool load_star_magnitudes(char *err, size_t err_len)
+{
+    if (!ephem_acquire()) {
+        ephem_set_error(err, err_len, "efemérides não inicializadas");
+        return false;
+    }
+    bool ok = true;
+    for (int s = 0; s < ASTRO_STAR_COUNT && ok; s++) {
+        ok = ephem_fixed_star_magnitude(table_fixed_star(s)->nomenclature, &star_magnitudes[s],
+                                        err, err_len);
+    }
+    ephem_release();
+    return ok;
+}
+
 AstroStatus astro_init(const char *ephe_path, char *err, size_t err_len)
 {
-    return ephem_init(ephe_path, err, err_len) ? ASTRO_OK : ASTRO_ERR_EPHEMERIS;
+    if (!ephem_init(ephe_path, err, err_len)) {
+        return ASTRO_ERR_EPHEMERIS;
+    }
+    if (!load_star_magnitudes(err, err_len)) {
+        ephem_shutdown();
+        return ASTRO_ERR_EPHEMERIS;
+    }
+    return ASTRO_OK;
 }
 
 void astro_shutdown(void)
@@ -70,6 +104,19 @@ static bool input_is_valid(const ChartInput *in, char *err, size_t err_len)
     if (in->node_type != NODE_TRUE && in->node_type != NODE_MEAN) {
         ephem_set_error(err, err_len, "tipo de nodo inválido");
         return false;
+    }
+    if (in->optional_parts & ~(unsigned)PARTS_OPTIONAL) {
+        ephem_set_error(err, err_len, "parte opcional desconhecida");
+        return false;
+    }
+    if (in->custom_moieties) {
+        for (int p = 0; p < PLANET_COUNT; p++) {
+            double m = in->moieties[p];
+            if (!isfinite(m) || m <= 0.0 || m > ASTRO_MAX_MOIETY) {
+                ephem_set_error(err, err_len, "moiety fora de (0, 15]");
+                return false;
+            }
+        }
     }
     return true;
 }
@@ -149,6 +196,40 @@ static bool is_diurnal(double asc, double sun)
     return arc > 0.0 && arc < 180.0;
 }
 
+static AstroStatus compute_star_positions(const ChartInput *in, ChartResult *out, char *err,
+                                          size_t err_len)
+{
+    double xx[6];
+    for (int s = 0; s < ASTRO_STAR_COUNT; s++) {
+        if (!ephem_fixed_star(in->jd_ut, table_fixed_star(s)->nomenclature, xx, err, err_len)) {
+            return ASTRO_ERR_EPHEMERIS;
+        }
+        out->stars[s] = (StarPosition){
+            .longitude = astro_normalize(xx[0]),
+            .latitude = xx[1],
+            .magnitude = star_magnitudes[s],
+        };
+    }
+    return ASTRO_OK;
+}
+
+/* Etapas puras, depois de liberado o mutex das efemérides. */
+static void compute_derived(const ChartInput *in, ChartResult *out)
+{
+    out->diurnal = is_diurnal(out->asc, out->planets[PLANET_SUN].longitude);
+    dignity_fill_chart(out);
+
+    const double *moieties = in->custom_moieties ? in->moieties : default_moieties;
+    out->aspect_count = aspects_compute(out->planets, moieties, out->aspects);
+
+    out->parts_present =
+        parts_compute(out->asc, out->planets, out->diurnal, in->optional_parts, out->parts);
+    out->fortune_rulers = dignity_rulers_at(out->parts[PART_FORTUNE], out->diurnal);
+    out->almuten_fortune = dignity_almuten(out->parts[PART_FORTUNE], out->diurnal);
+
+    stars_find_conjunctions(out);
+}
+
 AstroStatus astro_compute(const ChartInput *in, ChartResult *out, char *err, size_t err_len)
 {
     if (in == NULL || out == NULL) {
@@ -169,11 +250,13 @@ AstroStatus astro_compute(const ChartInput *in, ChartResult *out, char *err, siz
     if (status == ASTRO_OK) {
         status = compute_houses(in, out, err, err_len);
     }
+    if (status == ASTRO_OK) {
+        status = compute_star_positions(in, out, err, err_len);
+    }
     ephem_release();
 
     if (status == ASTRO_OK) {
-        out->diurnal = is_diurnal(out->asc, out->planets[PLANET_SUN].longitude);
-        dignity_fill_chart(out);
+        compute_derived(in, out);
     } else {
         memset(out, 0, sizeof *out); /* resultado parcial nunca vaza */
     }

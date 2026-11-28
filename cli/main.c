@@ -4,7 +4,7 @@
  *
  * Uso:
  *   astro_cli (--jd JD | --utc AAAA-MM-DDTHH:MM[:SS]) --lat LAT --lon LON
- *             [--mean-node] [--ephe PASTA]
+ *             [--mean-node] [--parts LISTA] [--ephe PASTA]
  */
 #include <errno.h>
 #include <math.h>
@@ -17,6 +17,19 @@
 
 static const char *const planet_ids[PLANET_COUNT] = {
     "sun", "moon", "mercury", "venus", "mars", "jupiter", "saturn",
+};
+
+static const char *const part_ids[PART_COUNT] = {
+    "fortune", "spirit", "eros", "necessity", "courage", "victory", "nemesis",
+};
+
+static const char *const aspect_ids[ASPECT_TYPE_COUNT] = {
+    "conjunction", "sextile", "square", "trine", "opposition",
+};
+
+/* Ids dos pontos que não são planetas, a partir de CHART_POINT_ASC. */
+static const char *const point_ids[CHART_POINT_COUNT - PLANET_COUNT] = {
+    "asc", "mc", "dsc", "ic", "north_node", "south_node", "fortune",
 };
 
 static const char *const sign_ids[12] = {
@@ -37,11 +50,13 @@ static void usage(FILE *out)
     fprintf(out,
             "astro_cli %s\n"
             "Uso: astro_cli (--jd JD | --utc AAAA-MM-DDTHH:MM[:SS]) --lat LAT --lon LON\n"
-            "               [--mean-node] [--ephe PASTA]\n"
+            "               [--mean-node] [--parts LISTA] [--ephe PASTA]\n"
             "  --jd         dia juliano em UT\n"
             "  --utc        data e hora em UT (calendário gregoriano)\n"
             "  --lat/--lon  graus decimais (norte e leste positivos)\n"
             "  --mean-node  nodo médio (padrão: verdadeiro)\n"
+            "  --parts      partes opcionais separadas por vírgula, ou all\n"
+            "               (eros,necessity,courage,victory,nemesis)\n"
             "  --ephe       pasta das efemérides, caminho absoluto (padrão: %s)\n",
             ALGEDI_VERSION, ALGEDI_DEFAULT_EPHE_DIR);
 }
@@ -120,6 +135,37 @@ static bool parse_utc(const char *text, double *jd)
     return true;
 }
 
+/* Lista de partes opcionais separadas por vírgula, ou "all". */
+static bool parse_parts(const char *text, unsigned *mask)
+{
+    if (strcmp(text, "all") == 0) {
+        *mask = PARTS_OPTIONAL;
+        return true;
+    }
+    unsigned result = 0;
+    const char *p = text;
+    while (*p != '\0') {
+        size_t len = strcspn(p, ",");
+        bool found = false;
+        for (int i = 0; i < PART_COUNT; i++) {
+            if ((PARTS_OPTIONAL & PART_BIT(i)) && strlen(part_ids[i]) == len &&
+                strncmp(p, part_ids[i], len) == 0) {
+                result |= PART_BIT(i);
+                found = true;
+            }
+        }
+        if (!found) {
+            return false;
+        }
+        p += len;
+        if (*p == ',') {
+            p++;
+        }
+    }
+    *mask = result;
+    return true;
+}
+
 static bool parse_args(int argc, char **argv, CliOptions *opt)
 {
     for (int i = 1; i < argc; i++) {
@@ -151,6 +197,8 @@ static bool parse_args(int argc, char **argv, CliOptions *opt)
         } else if (strcmp(arg, "--lon") == 0) {
             ok = parse_double(val, &opt->input.longitude);
             opt->has_lon = true;
+        } else if (strcmp(arg, "--parts") == 0) {
+            ok = parse_parts(val, &opt->input.optional_parts);
         } else if (strcmp(arg, "--ephe") == 0) {
             opt->ephe_path = val;
             ok = true;
@@ -228,6 +276,13 @@ static cJSON *almuten_json(const Almuten *a)
     return obj;
 }
 
+/* Id do signo de uma longitude (o núcleo só devolve longitudes finitas). */
+static const char *sign_id(double longitude)
+{
+    int sign = astro_sign_of(longitude);
+    return sign >= 0 ? sign_ids[sign] : "unknown";
+}
+
 static cJSON *body_json(const BodyPosition *b, const char *id)
 {
     cJSON *obj = cJSON_CreateObject();
@@ -266,6 +321,7 @@ static cJSON *chart_json(const ChartInput *in, const ChartResult *r)
         cJSON_AddItemToArray(warnings, cJSON_CreateString("placidus_fallback_equal"));
     }
 
+
     cJSON *angles = cJSON_AddObjectToObject(root, "angles");
     cJSON_AddNumberToObject(angles, "asc", r->asc);
     cJSON_AddNumberToObject(angles, "mc", r->mc);
@@ -286,6 +342,57 @@ static cJSON *chart_json(const ChartInput *in, const ChartResult *r)
     cJSON *almuten = cJSON_AddObjectToObject(root, "almuten");
     cJSON_AddItemToObject(almuten, "asc", almuten_json(&r->almuten_asc));
     cJSON_AddItemToObject(almuten, "mc", almuten_json(&r->almuten_mc));
+    cJSON_AddItemToObject(almuten, "fortune", almuten_json(&r->almuten_fortune));
+
+    cJSON *aspects = cJSON_AddArrayToObject(root, "aspects");
+    for (int i = 0; i < r->aspect_count; i++) {
+        const Aspect *a = &r->aspects[i];
+        cJSON *obj = cJSON_CreateObject();
+        add_planet(obj, "first", a->first);
+        add_planet(obj, "second", a->second);
+        cJSON_AddStringToObject(obj, "type", aspect_ids[a->type]);
+        cJSON_AddNumberToObject(obj, "orb", a->orb);
+        cJSON_AddBoolToObject(obj, "applying", a->applying);
+        cJSON_AddItemToArray(aspects, obj);
+    }
+
+    cJSON *parts = cJSON_AddArrayToObject(root, "parts");
+    for (int p = 0; p < PART_COUNT; p++) {
+        if (r->parts_present & PART_BIT(p)) {
+            cJSON *obj = cJSON_CreateObject();
+            cJSON_AddStringToObject(obj, "id", part_ids[p]);
+            cJSON_AddNumberToObject(obj, "longitude", r->parts[p]);
+            cJSON_AddStringToObject(obj, "sign", sign_id(r->parts[p]));
+            if (p == PART_FORTUNE) {
+                cJSON_AddItemToObject(obj, "rulers", rulers_json(&r->fortune_rulers));
+            }
+            cJSON_AddItemToArray(parts, obj);
+        }
+    }
+
+    cJSON *stars = cJSON_AddArrayToObject(root, "fixed_stars");
+    for (int s = 0; s < ASTRO_STAR_COUNT; s++) {
+        cJSON *obj = cJSON_CreateObject();
+        cJSON_AddStringToObject(obj, "name", astro_star_name(s));
+        cJSON_AddNumberToObject(obj, "longitude", r->stars[s].longitude);
+        cJSON_AddNumberToObject(obj, "latitude", r->stars[s].latitude);
+        cJSON_AddNumberToObject(obj, "magnitude", r->stars[s].magnitude);
+        cJSON_AddBoolToObject(obj, "behenian", astro_star_is_behenian(s));
+        cJSON_AddBoolToObject(obj, "royal", astro_star_is_royal(s));
+        cJSON_AddItemToArray(stars, obj);
+    }
+
+    cJSON *conj = cJSON_AddArrayToObject(root, "star_conjunctions");
+    for (int i = 0; i < r->star_conjunction_count; i++) {
+        const StarConjunction *c = &r->star_conjunctions[i];
+        cJSON *obj = cJSON_CreateObject();
+        cJSON_AddStringToObject(obj, "star", astro_star_name(c->star));
+        cJSON_AddStringToObject(obj, "point", c->point < PLANET_COUNT
+                                                  ? planet_ids[c->point]
+                                                  : point_ids[c->point - PLANET_COUNT]);
+        cJSON_AddNumberToObject(obj, "orb", c->orb);
+        cJSON_AddItemToArray(conj, obj);
+    }
 
     cJSON *nodes = cJSON_AddObjectToObject(root, "nodes");
     cJSON_AddItemToObject(nodes, "north", body_json(&r->north_node, NULL));
