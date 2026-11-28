@@ -1,4 +1,9 @@
-build*/
-downloads/
-data/*.db
-zoneinfo/
+/build*/
+/downloads/
+/zoneinfo/
+/data/*.db*
+/config/*.ini
+!/config/dev.ini
+.env*
+/.claude/tmp/
+/.claude/settings.local.json
