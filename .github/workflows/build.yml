@@ -1,0 +1,74 @@
+# Compila e testa o Algedi em Debug (ASan + UBSan) e Release, e impõe a regra
+# de nunca modificar arquivos de terceiros vendorizados.
+name: build
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+# Em PR só importa o último push; na master cada commit mantém seu resultado.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Código e dados de terceiros (third_party/, static/vendor/, static/fonts/,
+  # ephe/) só podem mudar junto com third_party/DEPENDENCIES.md, que registra
+  # versão, URL e SHA-256. DEPENDENCIES.md e third_party/CMakeLists.txt são do
+  # Algedi e ficam fora da checagem.
+  third-party-guard:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Conferir que o PR não edita código de terceiros
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          base="origin/${BASE_REF}"
+          changed=$(git diff --name-only "$base"...HEAD -- \
+                    third_party/ static/vendor/ static/fonts/ ephe/ \
+                    ':!third_party/DEPENDENCIES.md' ':!third_party/CMakeLists.txt')
+          if [ -n "$changed" ] && git diff --quiet "$base"...HEAD -- third_party/DEPENDENCIES.md; then
+            echo "Arquivos de terceiros alterados sem atualizar third_party/DEPENDENCIES.md:"
+            echo "$changed"
+            exit 1
+          fi
+
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        build_type: [Debug, Release]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Instalar dependências do sistema
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build pkg-config libsodium-dev
+
+      - name: Configurar
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+
+      - name: Compilar
+        run: cmake --build build
+
+      - name: Testar
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Conferir que o build não escreve em third_party/
+        run: test -z "$(git status --porcelain --ignored -- third_party/)"
