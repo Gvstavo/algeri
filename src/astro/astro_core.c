@@ -3,6 +3,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "dignities.h"
 #include "ephem_adapter.h"
 
 /* Corpo do adaptador de cada planeta, na ordem do enum Planet. */
@@ -172,6 +173,7 @@ AstroStatus astro_compute(const ChartInput *in, ChartResult *out, char *err, siz
 
     if (status == ASTRO_OK) {
         out->diurnal = is_diurnal(out->asc, out->planets[PLANET_SUN].longitude);
+        dignity_fill_chart(out);
     } else {
         memset(out, 0, sizeof *out); /* resultado parcial nunca vaza */
     }

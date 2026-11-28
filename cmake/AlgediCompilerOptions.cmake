@@ -20,9 +20,10 @@ option(ALGEDI_SANITIZERS "Compilar com AddressSanitizer e UndefinedBehaviorSanit
        ${_algedi_sanitizers_default})
 
 if(ALGEDI_SANITIZERS)
-  set(_algedi_san_flags -fsanitize=address,undefined -fno-omit-frame-pointer)
-  add_compile_options(${_algedi_san_flags})
-  add_link_options(-fsanitize=address,undefined)
+  # float-cast-overflow não faz parte de -fsanitize=undefined no GCC.
+  set(_algedi_san_list address,undefined,float-cast-overflow)
+  add_compile_options(-fsanitize=${_algedi_san_list} -fno-omit-frame-pointer)
+  add_link_options(-fsanitize=${_algedi_san_list})
 endif()
 
 # --- PIE ---------------------------------------------------------------------

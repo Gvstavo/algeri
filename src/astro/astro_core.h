@@ -31,6 +31,7 @@ typedef enum {
 
 /* Os 7 corpos clássicos, na mesma ordem dos códigos SE_* da Swiss Ephemeris. */
 typedef enum {
+    PLANET_NONE = -1,
     PLANET_SUN,
     PLANET_MOON,
     PLANET_MERCURY,
@@ -40,6 +41,12 @@ typedef enum {
     PLANET_SATURN,
     PLANET_COUNT
 } Planet;
+
+/* Verdadeiro se p é um dos 7 planetas (índice válido em arrays [PLANET_COUNT]). */
+static inline bool planet_is_valid(Planet p)
+{
+    return p >= 0 && p < PLANET_COUNT;
+}
 
 typedef enum {
     NODE_TRUE, /* padrão */
@@ -71,6 +78,36 @@ typedef struct {
     bool retrograde;  /* speed < 0 */
 } BodyPosition;
 
+/* Senhores de cada dignidade no grau de um ponto (PLANET_NONE se não há). */
+typedef struct {
+    Planet domicile;
+    Planet exaltation;
+    Planet triplicity; /* regente da seita do mapa */
+    Planet term;       /* termos egípcios */
+    Planet face;       /* ordem caldeia */
+    Planet decan;      /* regência por triplicidade (não pontua) */
+} PointRulers;
+
+/* Dignidade essencial de um planeta e pontuação de Lilly (decisão 0003). */
+typedef struct {
+    bool domicile;
+    bool exaltation;
+    bool triplicity;
+    bool term;
+    bool face;
+    bool detriment;
+    bool fall;
+    bool peregrine; /* sem dignidade e sem debilidade */
+    int score;
+} EssentialDignity;
+
+/* Almuten de um grau: planeta(s) com a maior soma de dignidades; empates juntos. */
+typedef struct {
+    Planet planets[PLANET_COUNT];
+    int count;
+    int score;
+} Almuten;
+
 typedef struct {
     BodyPosition planets[PLANET_COUNT];
     BodyPosition north_node;
@@ -81,6 +118,13 @@ typedef struct {
     HouseSystem house_system;
     bool diurnal;            /* seita: Sol acima do horizonte */
     unsigned warnings;       /* CHART_WARN_* */
+
+    PointRulers planet_rulers[PLANET_COUNT];
+    EssentialDignity dignities[PLANET_COUNT];
+    PointRulers asc_rulers;
+    PointRulers mc_rulers;
+    Almuten almuten_asc;
+    Almuten almuten_mc;
 } ChartResult;
 
 /* Versão do núcleo, como texto (ex.: "0.1.0"). Nunca devolve NULL. */
