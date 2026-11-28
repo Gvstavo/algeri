@@ -1,0 +1,4 @@
+build*/
+downloads/
+data/*.db
+zoneinfo/

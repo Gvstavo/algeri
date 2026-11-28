@@ -1,0 +1,97 @@
+cmake_minimum_required(VERSION 3.20)
+
+project(algedi
+  VERSION 0.1.0
+  DESCRIPTION "Mapas astrais tradicionais"
+  LANGUAGES C)
+
+# --- Padrões gerais ----------------------------------------------------------
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Debug CACHE STRING "Tipo de build" FORCE)
+  set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS Debug Release)
+endif()
+
+set(CMAKE_C_STANDARD 17)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)            # -std=c17, sem extensões GNU
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+list(APPEND CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR}/cmake)
+include(AlgediCompilerOptions)
+option(BUILD_TESTING "Compilar os testes" ON)
+if(BUILD_TESTING)
+  enable_testing()
+endif()
+
+# zoneinfo/ gerada pelo zic na raiz do projeto (fora do git).
+set(ALGEDI_ZONEINFO_DIR ${CMAKE_SOURCE_DIR}/zoneinfo)
+
+# --- Dependências ------------------------------------------------------------
+
+add_subdirectory(third_party)
+
+find_package(PkgConfig)
+if(NOT PKG_CONFIG_FOUND)
+  message(FATAL_ERROR "pkg-config não encontrado. Instale o pkg-config para localizar a libsodium.")
+endif()
+pkg_check_modules(SODIUM IMPORTED_TARGET libsodium)
+if(NOT SODIUM_FOUND)
+  message(FATAL_ERROR "libsodium não encontrada via pkg-config. Instale a libsodium "
+                      "(com os arquivos de desenvolvimento) pelo gerenciador de pacotes do sistema.")
+endif()
+message(STATUS "libsodium ${SODIUM_VERSION}")
+
+# --- zoneinfo/ ---------------------------------------------------------------
+# Roda o zic sobre a tzdata vendorizada. Refeito quando a tzdata ou o zic
+# mudam. O ASan tem a detecção de vazamentos desligada aqui: o zic é uma
+# ferramenta de build de terceiros e não libera memória ao sair.
+
+set(ALGEDI_TZDATA_FILES
+  africa antarctica asia australasia europe northamerica southamerica
+  etcetera backward)
+list(TRANSFORM ALGEDI_TZDATA_FILES PREPEND ${CMAKE_SOURCE_DIR}/third_party/tzdata/)
+
+set(ALGEDI_ZONEINFO_STAMP ${CMAKE_BINARY_DIR}/zoneinfo.stamp)
+add_custom_command(
+  OUTPUT ${ALGEDI_ZONEINFO_STAMP}
+  COMMAND ${CMAKE_COMMAND} -E make_directory ${ALGEDI_ZONEINFO_DIR}
+  COMMAND ${CMAKE_COMMAND} -E env ASAN_OPTIONS=detect_leaks=0
+          $<TARGET_FILE:tz_zic> -d ${ALGEDI_ZONEINFO_DIR} ${ALGEDI_TZDATA_FILES}
+  COMMAND ${CMAKE_COMMAND} -E touch ${ALGEDI_ZONEINFO_STAMP}
+  DEPENDS tz_zic ${ALGEDI_TZDATA_FILES}
+  COMMENT "Gerando zoneinfo/ (tzdata ${ALGEDI_TZ_VERSION}) com o zic"
+  VERBATIM)
+add_custom_target(zoneinfo ALL DEPENDS ${ALGEDI_ZONEINFO_STAMP})
+
+# --- Alvos do projeto --------------------------------------------------------
+
+# astro_core é o núcleo puro: sem I/O, HTTP, SQLite ou autenticação.
+# REGRA: ele só pode ligar com swisseph e tzcode. Nunca acrescente sqlite3,
+# civetweb, libsodium (nem cjson/inih) aqui; isso pertence às camadas de fora.
+add_library(astro_core STATIC src/astro/astro_core.c)
+target_include_directories(astro_core PUBLIC src/astro)
+target_link_libraries(astro_core PUBLIC swisseph tzcode)
+algedi_project_target(astro_core)
+
+add_executable(astro_cli cli/main.c)
+target_link_libraries(astro_cli PRIVATE astro_core cjson)
+algedi_project_target(astro_cli)
+
+add_executable(astro_server src/main.c)
+target_link_libraries(astro_server PRIVATE
+  astro_core sqlite3 cjson civetweb inih PkgConfig::SODIUM)
+algedi_project_target(astro_server)
+
+add_executable(import_geonames tools/import_geonames/main.c)
+target_link_libraries(import_geonames PRIVATE sqlite3)
+algedi_project_target(import_geonames)
+
+# --- Testes ------------------------------------------------------------------
+
+if(BUILD_TESTING)
+  add_executable(test_smoke tests/unit/test_smoke.c)
+  target_link_libraries(test_smoke PRIVATE astro_core unity)
+  algedi_project_target(test_smoke)
+  add_test(NAME test_smoke COMMAND test_smoke)
+endif()

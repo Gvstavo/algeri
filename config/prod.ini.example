@@ -1,0 +1,48 @@
+; Algedi — exemplo de configuração de produção.
+; Copie para prod.ini e ajuste. Lido pelo inih. Comentários começam com ";".
+
+[server]
+; Modo de execução: "dev" ou "prod".
+mode = prod
+; Endereço em que o servidor escuta. Só local: o nginx faz o proxy.
+host = 127.0.0.1
+; Porta TCP do servidor HTTP (a mesma configurada no proxy do nginx).
+port = 8080
+; Em produção o nginx serve os estáticos; o servidor C só responde a API.
+serve_static = false
+
+[paths]
+; Caminhos absolutos.
+; Arquivos de efeméride da Swiss Ephemeris.
+ephe = /srv/algedi/ephe
+; Banco de fusos compilado pelo zic no build.
+zoneinfo = /srv/algedi/zoneinfo
+; Front-end (servido pelo nginx; usado aqui só para o fallback da SPA).
+static = /srv/algedi/static
+; Banco de usuários, mapas e notas (precisa de backup).
+data_db = /srv/algedi/data/data.db
+; Banco de cidades do GeoNames (regenerável pelo import_geonames).
+geo_db = /srv/algedi/data/geo.db
+
+[auth]
+; Validade da sessão, em dias.
+session_days = 30
+; Argon2id: número de passadas (opslimit da libsodium).
+; Calibrar para 0,3–0,5 s por login na RAM do servidor.
+argon2_opslimit = 3
+; Argon2id: memória usada por hash, em MiB (memlimit da libsodium).
+; Calibrar para 0,3–0,5 s por login na RAM do servidor.
+argon2_memlimit_mb = 64
+; Falhas de login seguidas, por conta, antes de começar a espera crescente.
+login_max_failures = 10
+; Janela, em minutos, em que as falhas de login são contadas.
+login_window_minutes = 15
+
+[log]
+; Nível mínimo de log: debug, info, warn ou error.
+level = info
+
+[meta]
+; URL pública do código-fonte, linkada no rodapé (exigência da AGPL §13).
+; TODO: preencher quando o repositório público existir.
+source_url = TODO
