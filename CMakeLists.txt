@@ -73,7 +73,11 @@ add_library(astro_core STATIC
   src/astro/astro_core.c
   src/astro/ephem_adapter.c
   src/astro/dignities.c
-  src/astro/tables/dignity_tables.c)
+  src/astro/aspects.c
+  src/astro/parts.c
+  src/astro/stars.c
+  src/astro/tables/dignity_tables.c
+  src/astro/tables/fixed_stars.c)
 target_include_directories(astro_core PUBLIC src/astro)
 target_link_libraries(astro_core PUBLIC swisseph tzcode)
 algedi_project_target(astro_core)
@@ -112,4 +116,11 @@ if(BUILD_TESTING)
   target_link_libraries(test_dignities PRIVATE astro_core unity)
   algedi_project_target(test_dignities)
   add_test(NAME test_dignities COMMAND test_dignities)
+
+  add_executable(test_aspects_parts_stars tests/unit/test_aspects_parts_stars.c)
+  target_link_libraries(test_aspects_parts_stars PRIVATE astro_core unity)
+  target_compile_definitions(test_aspects_parts_stars PRIVATE
+    ALGEDI_TEST_EPHE_DIR="${CMAKE_SOURCE_DIR}/ephe")
+  algedi_project_target(test_aspects_parts_stars)
+  add_test(NAME test_aspects_parts_stars COMMAND test_aspects_parts_stars)
 endif()

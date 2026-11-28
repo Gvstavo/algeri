@@ -10,8 +10,10 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <threads.h>
+#include <unistd.h>
 
 #include "astro_core.h"
 #include "unity.h"
@@ -230,6 +232,29 @@ static void test_init_rejects_bad_paths(void)
     TEST_ASSERT_EQUAL(ASTRO_ERR_NOT_INITIALIZED, astro_compute(&in, &r, err, sizeof err));
 }
 
+static void test_init_requires_fixed_star_catalog(void)
+{
+    /* Pasta temporária com os .se1, mas sem o sefstars.txt. */
+    char dir[] = "/tmp/algedi-ephe-XXXXXX";
+    char link_pl[64], link_mo[64];
+    TEST_ASSERT_NOT_NULL(mkdtemp(dir));
+    snprintf(link_pl, sizeof link_pl, "%s/sepl_18.se1", dir);
+    snprintf(link_mo, sizeof link_mo, "%s/semo_18.se1", dir);
+    TEST_ASSERT_EQUAL_INT(0, symlink(ALGEDI_TEST_EPHE_DIR "/sepl_18.se1", link_pl));
+    TEST_ASSERT_EQUAL_INT(0, symlink(ALGEDI_TEST_EPHE_DIR "/semo_18.se1", link_mo));
+
+    char err[ASTRO_ERR_LEN] = "";
+    AstroStatus st = astro_init(dir, err, sizeof err);
+    unlink(link_pl);
+    unlink(link_mo);
+    rmdir(dir);
+    TEST_ASSERT_EQUAL(ASTRO_ERR_EPHEMERIS, st);
+
+    ChartInput in = {.jd_ut = 2451545.0};
+    ChartResult r;
+    TEST_ASSERT_EQUAL(ASTRO_ERR_NOT_INITIALIZED, astro_compute(&in, &r, err, sizeof err));
+}
+
 static void test_init_rejects_se_ephe_path_env(void)
 {
     char err[ASTRO_ERR_LEN] = "";
@@ -293,6 +318,7 @@ int main(void)
     RUN_TEST(test_period_boundaries);
     RUN_TEST(test_not_initialized);
     RUN_TEST(test_init_rejects_bad_paths);
+    RUN_TEST(test_init_requires_fixed_star_catalog);
     RUN_TEST(test_init_rejects_se_ephe_path_env);
     RUN_TEST(test_compute_from_other_threads);
     return UNITY_END();

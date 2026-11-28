@@ -64,11 +64,37 @@ enum {
     CHART_WARN_PLACIDUS_FALLBACK = 1u << 0,
 };
 
+/* Partes (lotes). Fortuna e Espírito sempre; as demais são opcionais. */
+typedef enum {
+    PART_FORTUNE,
+    PART_SPIRIT,
+    PART_EROS,
+    PART_NECESSITY,
+    PART_COURAGE,
+    PART_VICTORY,
+    PART_NEMESIS,
+    PART_COUNT
+} Part;
+
+#define PART_BIT(p) (1u << (p))
+#define PARTS_DEFAULT (PART_BIT(PART_FORTUNE) | PART_BIT(PART_SPIRIT))
+#define PARTS_OPTIONAL                                                                 \
+    (PART_BIT(PART_EROS) | PART_BIT(PART_NECESSITY) | PART_BIT(PART_COURAGE) |        \
+     PART_BIT(PART_VICTORY) | PART_BIT(PART_NEMESIS))
+
+/* Moieties padrão (graus), na ordem do enum Planet. */
+#define ASTRO_DEFAULT_MOIETIES {7.5, 6.0, 3.5, 3.5, 3.75, 4.5, 4.5}
+/* Maior moiety aceita em ChartInput.moieties. */
+#define ASTRO_MAX_MOIETY 15.0
+
 typedef struct {
     double jd_ut;     /* dia juliano em UT */
     double latitude;  /* graus, norte positivo, [-90, 90] */
     double longitude; /* graus, leste positivo, [-180, 180] */
     NodeType node_type;
+    unsigned optional_parts;  /* PART_BIT() das partes opcionais desejadas */
+    bool custom_moieties;     /* false: usa ASTRO_DEFAULT_MOIETIES */
+    double moieties[PLANET_COUNT]; /* se custom_moieties: valores em (0, ASTRO_MAX_MOIETY] */
 } ChartInput;
 
 typedef struct {
@@ -108,6 +134,54 @@ typedef struct {
     int score;
 } Almuten;
 
+typedef enum {
+    ASPECT_CONJUNCTION, /* 0° */
+    ASPECT_SEXTILE,     /* 60° */
+    ASPECT_SQUARE,      /* 90° */
+    ASPECT_TRINE,       /* 120° */
+    ASPECT_OPPOSITION,  /* 180° */
+    ASPECT_TYPE_COUNT
+} AspectType;
+
+typedef struct {
+    Planet first;  /* first < second, na ordem do enum Planet */
+    Planet second;
+    AspectType type;
+    double orb;    /* distância ao aspecto exato, em graus (>= 0) */
+    bool applying; /* aplicativo (orbe diminuindo) ou separativo */
+} Aspect;
+
+/* Pontos que podem estar em conjunção com estrelas fixas. Os valores abaixo
+   de PLANET_COUNT são os do enum Planet. */
+typedef enum {
+    CHART_POINT_ASC = PLANET_COUNT,
+    CHART_POINT_MC,
+    CHART_POINT_DSC,
+    CHART_POINT_IC,
+    CHART_POINT_NORTH_NODE,
+    CHART_POINT_SOUTH_NODE,
+    CHART_POINT_FORTUNE,
+    CHART_POINT_COUNT
+} ChartPoint;
+
+/* Número de estrelas da lista curada (decisão 0004). */
+#define ASTRO_STAR_COUNT 35
+/* Máximo teórico: toda estrela sobre todo ponto. */
+#define ASTRO_MAX_STAR_CONJUNCTIONS (ASTRO_STAR_COUNT * CHART_POINT_COUNT)
+#define ASTRO_MAX_ASPECTS (PLANET_COUNT * (PLANET_COUNT - 1) / 2)
+
+typedef struct {
+    double longitude;
+    double latitude;
+    double magnitude;
+} StarPosition;
+
+typedef struct {
+    int star;   /* índice na lista curada, 0..ASTRO_STAR_COUNT-1 */
+    int point;  /* Planet (0..6) ou ChartPoint */
+    double orb; /* graus */
+} StarConjunction;
+
 typedef struct {
     BodyPosition planets[PLANET_COUNT];
     BodyPosition north_node;
@@ -125,6 +199,18 @@ typedef struct {
     PointRulers mc_rulers;
     Almuten almuten_asc;
     Almuten almuten_mc;
+
+    Aspect aspects[ASTRO_MAX_ASPECTS];
+    int aspect_count;
+
+    double parts[PART_COUNT];  /* longitude de cada parte calculada */
+    unsigned parts_present;    /* PART_BIT() das partes em parts[] */
+    PointRulers fortune_rulers;
+    Almuten almuten_fortune;
+
+    StarPosition stars[ASTRO_STAR_COUNT];
+    StarConjunction star_conjunctions[ASTRO_MAX_STAR_CONJUNCTIONS];
+    int star_conjunction_count;
 } ChartResult;
 
 /* Versão do núcleo, como texto (ex.: "0.1.0"). Nunca devolve NULL. */
@@ -151,6 +237,12 @@ void astro_shutdown(void);
  * o mutex das efemérides.
  */
 AstroStatus astro_compute(const ChartInput *in, ChartResult *out, char *err, size_t err_len);
+
+/* Metadados da lista curada de estrelas fixas (índice 0..ASTRO_STAR_COUNT-1).
+   Devolvem NULL/false para índice inválido. */
+const char *astro_star_name(int star);
+bool astro_star_is_behenian(int star);
+bool astro_star_is_royal(int star);
 
 /*
  * Signo (0 = Áries ... 11 = Peixes) de uma longitude eclíptica qualquer.

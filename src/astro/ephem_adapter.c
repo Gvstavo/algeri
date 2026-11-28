@@ -106,7 +106,10 @@ bool ephem_init(const char *ephe_path, char *err, size_t err_len)
         ephem_set_error(err, err_len, problem);
         initialized = false;
     } else {
-        swe_set_ephe_path(ephe_path); /* também fecha arquivos e limpa caches */
+        /* swe_close() libera também o catálogo de estrelas fixas, que o
+           swe_set_ephe_path() manteria da inicialização anterior. */
+        swe_close();
+        swe_set_ephe_path(ephe_path);
         initialized = calc_locked(PROBE_JD, SE_SUN, xx, err, err_len) &&
                       calc_locked(PROBE_JD, SE_MOON, xx, err, err_len);
     }
@@ -154,6 +157,55 @@ bool ephem_calc_body(double jd_ut, EphemBody body, double xx[6], char *err, size
         return false;
     }
     return calc_locked(jd_ut, body_codes[body], xx, err, err_len);
+}
+
+/* Monta ",<designação>" (busca pela designação de Bayer). A biblioteca
+   escreve o nome completo de volta, por isso o buffer é grande. */
+static bool star_query(const char *nomenclature, char star[SE_MAX_STNAME * 2 + 1], char *err,
+                       size_t err_len)
+{
+    if (nomenclature == NULL || strlen(nomenclature) + 2 > SE_MAX_STNAME) {
+        ephem_set_error(err, err_len, "designação de estrela inválida");
+        return false;
+    }
+    snprintf(star, SE_MAX_STNAME * 2 + 1, ",%s", nomenclature);
+    return true;
+}
+
+bool ephem_fixed_star(double jd_ut, const char *nomenclature, double xx[6], char *err,
+                      size_t err_len)
+{
+    char star[SE_MAX_STNAME * 2 + 1];
+    char serr[AS_MAXCH] = "";
+
+    if (!star_query(nomenclature, star, err, err_len)) {
+        return false;
+    }
+    if (swe_fixstar2_ut(star, jd_ut, SEFLG_SWIEPH, xx, serr) < 0) {
+        if (err && err_len > 0) {
+            snprintf(err, err_len, "estrela %.40s: %.180s", nomenclature, serr);
+        }
+        return false;
+    }
+    return true;
+}
+
+bool ephem_fixed_star_magnitude(const char *nomenclature, double *magnitude, char *err,
+                                size_t err_len)
+{
+    char star[SE_MAX_STNAME * 2 + 1];
+    char serr[AS_MAXCH] = "";
+
+    if (!star_query(nomenclature, star, err, err_len)) {
+        return false;
+    }
+    if (swe_fixstar2_mag(star, magnitude, serr) < 0) {
+        if (err && err_len > 0) {
+            snprintf(err, err_len, "magnitude de %.40s: %.180s", nomenclature, serr);
+        }
+        return false;
+    }
+    return true;
 }
 
 bool ephem_houses(double jd_ut, double lat, double lon, char hsys,
