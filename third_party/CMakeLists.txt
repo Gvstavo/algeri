@@ -30,7 +30,11 @@ target_include_directories(swisseph SYSTEM PUBLIC ${TP}/swisseph)
 # O próprio sweph.c recomenda _GNU_SOURCE (usa dladdr()).
 # Sem -ldl: o único símbolo dl* usado é dladdr(), que está na libc desde a
 # glibc 2.34 (também está na libc da musl).
-target_compile_definitions(swisseph PRIVATE _GNU_SOURCE)
+# TLSOFF: sem ele o estado da biblioteca (caminho das efemérides, arquivos,
+# caches) seria por thread (__thread), e o caminho definido na partida não
+# chegaria às threads do servidor. Com TLSOFF o estado é global e o
+# ephem_adapter o protege com um mutex.
+target_compile_definitions(swisseph PRIVATE _GNU_SOURCE TLSOFF)
 target_link_libraries(swisseph PUBLIC ${ALGEDI_MATH_LIBRARY})
 algedi_third_party_target(swisseph)
 
@@ -79,6 +83,8 @@ algedi_third_party_target(inih)
 if(BUILD_TESTING)
   add_library(unity STATIC ${TP}/unity/unity.c)
   target_include_directories(unity SYSTEM PUBLIC ${TP}/unity)
+  # Asserções com double (desligadas por padrão na Unity).
+  target_compile_definitions(unity PUBLIC UNITY_INCLUDE_DOUBLE)
   algedi_third_party_target(unity)
 endif()
 
