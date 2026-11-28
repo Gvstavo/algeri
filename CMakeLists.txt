@@ -69,13 +69,17 @@ add_custom_target(zoneinfo ALL DEPENDS ${ALGEDI_ZONEINFO_STAMP})
 # astro_core é o núcleo puro: sem I/O, HTTP, SQLite ou autenticação.
 # REGRA: ele só pode ligar com swisseph e tzcode. Nunca acrescente sqlite3,
 # civetweb, libsodium (nem cjson/inih) aqui; isso pertence às camadas de fora.
-add_library(astro_core STATIC src/astro/astro_core.c)
+add_library(astro_core STATIC
+  src/astro/astro_core.c
+  src/astro/ephem_adapter.c)
 target_include_directories(astro_core PUBLIC src/astro)
 target_link_libraries(astro_core PUBLIC swisseph tzcode)
 algedi_project_target(astro_core)
 
 add_executable(astro_cli cli/main.c)
 target_link_libraries(astro_cli PRIVATE astro_core cjson)
+target_compile_definitions(astro_cli PRIVATE
+  ALGEDI_DEFAULT_EPHE_DIR="${CMAKE_SOURCE_DIR}/ephe")
 algedi_project_target(astro_cli)
 
 add_executable(astro_server src/main.c)
@@ -94,4 +98,11 @@ if(BUILD_TESTING)
   target_link_libraries(test_smoke PRIVATE astro_core unity)
   algedi_project_target(test_smoke)
   add_test(NAME test_smoke COMMAND test_smoke)
+
+  add_executable(test_astro_core tests/unit/test_astro_core.c)
+  target_link_libraries(test_astro_core PRIVATE astro_core unity)
+  target_compile_definitions(test_astro_core PRIVATE
+    ALGEDI_TEST_EPHE_DIR="${CMAKE_SOURCE_DIR}/ephe")
+  algedi_project_target(test_astro_core)
+  add_test(NAME test_astro_core COMMAND test_astro_core)
 endif()

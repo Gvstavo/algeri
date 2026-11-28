@@ -1,12 +1,267 @@
-/* astro_cli: esqueleto. Por enquanto só imprime a versão. */
+/*
+ * astro_cli: calcula um mapa com o astro_core e imprime o resultado em JSON.
+ * Ferramenta de desenvolvimento para testar o núcleo.
+ *
+ * Uso:
+ *   astro_cli (--jd JD | --utc AAAA-MM-DDTHH:MM[:SS]) --lat LAT --lon LON
+ *             [--mean-node] [--ephe PASTA]
+ */
+#include <errno.h>
+#include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include "astro_core.h"
 #include "cJSON.h"
 
-int main(void)
+static const char *const planet_ids[PLANET_COUNT] = {
+    "sun", "moon", "mercury", "venus", "mars", "jupiter", "saturn",
+};
+
+static const char *const sign_ids[12] = {
+    "aries", "taurus", "gemini", "cancer", "leo", "virgo",
+    "libra", "scorpio", "sagittarius", "capricorn", "aquarius", "pisces",
+};
+
+typedef struct {
+    ChartInput input;
+    const char *ephe_path;
+    bool has_time;
+    bool has_lat;
+    bool has_lon;
+} CliOptions;
+
+static void usage(FILE *out)
 {
-    printf("astro_cli %s (astro_core %s, cJSON %s)\n",
-           ALGEDI_VERSION, astro_core_version(), cJSON_Version());
-    return 0;
+    fprintf(out,
+            "astro_cli %s\n"
+            "Uso: astro_cli (--jd JD | --utc AAAA-MM-DDTHH:MM[:SS]) --lat LAT --lon LON\n"
+            "               [--mean-node] [--ephe PASTA]\n"
+            "  --jd         dia juliano em UT\n"
+            "  --utc        data e hora em UT (calendário gregoriano)\n"
+            "  --lat/--lon  graus decimais (norte e leste positivos)\n"
+            "  --mean-node  nodo médio (padrão: verdadeiro)\n"
+            "  --ephe       pasta das efemérides, caminho absoluto (padrão: %s)\n",
+            ALGEDI_VERSION, ALGEDI_DEFAULT_EPHE_DIR);
+}
+
+static bool parse_double(const char *text, double *value)
+{
+    char *end = NULL;
+    errno = 0;
+    double v = strtod(text, &end);
+    if (errno != 0 || end == text || *end != '\0' || !isfinite(v)) {
+        return false;
+    }
+    *value = v;
+    return true;
+}
+
+/* Lê exatamente `digits` dígitos decimais a partir de *p. */
+static bool read_fixed_int(const char **p, int digits, int *value)
+{
+    int v = 0;
+    for (int i = 0; i < digits; i++) {
+        char c = (*p)[i];
+        if (c < '0' || c > '9') {
+            return false;
+        }
+        v = v * 10 + (c - '0');
+    }
+    *p += digits;
+    *value = v;
+    return true;
+}
+
+static bool expect_char(const char **p, char c)
+{
+    if (**p != c) {
+        return false;
+    }
+    (*p)++;
+    return true;
+}
+
+static int days_in_month(int year, int month)
+{
+    static const int days[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    bool leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    return (month == 2 && leap) ? 29 : days[month - 1];
+}
+
+/* Aceita exatamente AAAA-MM-DDTHH:MM ou AAAA-MM-DDTHH:MM:SS (UT, gregoriano). */
+static bool parse_utc(const char *text, double *jd)
+{
+    const char *p = text;
+    int year, month, day, hour, minute, second = 0;
+
+    if (!read_fixed_int(&p, 4, &year) || !expect_char(&p, '-') ||
+        !read_fixed_int(&p, 2, &month) || !expect_char(&p, '-') ||
+        !read_fixed_int(&p, 2, &day) || !expect_char(&p, 'T') ||
+        !read_fixed_int(&p, 2, &hour) || !expect_char(&p, ':') ||
+        !read_fixed_int(&p, 2, &minute)) {
+        return false;
+    }
+    if (*p == ':') {
+        p++;
+        if (!read_fixed_int(&p, 2, &second)) {
+            return false;
+        }
+    }
+    if (*p != '\0') {
+        return false;
+    }
+    if (month < 1 || month > 12 || day < 1 || day > days_in_month(year, month) ||
+        hour > 23 || minute > 59 || second > 59) {
+        return false;
+    }
+    *jd = astro_julian_day(year, month, day, hour + minute / 60.0 + second / 3600.0);
+    return true;
+}
+
+static bool parse_args(int argc, char **argv, CliOptions *opt)
+{
+    for (int i = 1; i < argc; i++) {
+        const char *arg = argv[i];
+        const char *val = (i + 1 < argc) ? argv[i + 1] : NULL;
+
+        if (strcmp(arg, "--mean-node") == 0) {
+            opt->input.node_type = NODE_MEAN;
+            continue;
+        }
+        if (strcmp(arg, "--help") == 0 || strcmp(arg, "-h") == 0) {
+            usage(stdout);
+            exit(EXIT_SUCCESS);
+        }
+        if (val == NULL) {
+            fprintf(stderr, "opção sem valor ou desconhecida: %s\n", arg);
+            return false;
+        }
+        bool ok;
+        if (strcmp(arg, "--jd") == 0) {
+            ok = parse_double(val, &opt->input.jd_ut);
+            opt->has_time = true;
+        } else if (strcmp(arg, "--utc") == 0) {
+            ok = parse_utc(val, &opt->input.jd_ut);
+            opt->has_time = true;
+        } else if (strcmp(arg, "--lat") == 0) {
+            ok = parse_double(val, &opt->input.latitude);
+            opt->has_lat = true;
+        } else if (strcmp(arg, "--lon") == 0) {
+            ok = parse_double(val, &opt->input.longitude);
+            opt->has_lon = true;
+        } else if (strcmp(arg, "--ephe") == 0) {
+            opt->ephe_path = val;
+            ok = true;
+        } else {
+            fprintf(stderr, "opção desconhecida: %s\n", arg);
+            return false;
+        }
+        if (!ok) {
+            fprintf(stderr, "valor inválido para %s: %s\n", arg, val);
+            return false;
+        }
+        i++;
+    }
+    if (!opt->has_time || !opt->has_lat || !opt->has_lon) {
+        fprintf(stderr, "informe --jd ou --utc, --lat e --lon\n");
+        return false;
+    }
+    return true;
+}
+
+static cJSON *body_json(const BodyPosition *b, const char *id)
+{
+    cJSON *obj = cJSON_CreateObject();
+    if (id) {
+        cJSON_AddStringToObject(obj, "id", id);
+    }
+    int sign = astro_sign_of(b->longitude);
+    if (sign < 0) {
+        sign = 0; /* inalcançável: o núcleo só devolve longitudes finitas */
+    }
+    cJSON_AddNumberToObject(obj, "longitude", b->longitude);
+    cJSON_AddNumberToObject(obj, "latitude", b->latitude);
+    cJSON_AddNumberToObject(obj, "speed", b->speed);
+    cJSON_AddBoolToObject(obj, "retrograde", b->retrograde);
+    cJSON_AddStringToObject(obj, "sign", sign_ids[sign]);
+    cJSON_AddNumberToObject(obj, "degree_in_sign", b->longitude - 30.0 * sign);
+    return obj;
+}
+
+static cJSON *chart_json(const ChartInput *in, const ChartResult *r)
+{
+    cJSON *root = cJSON_CreateObject();
+
+    cJSON *input = cJSON_AddObjectToObject(root, "input");
+    cJSON_AddNumberToObject(input, "jd_ut", in->jd_ut);
+    cJSON_AddNumberToObject(input, "latitude", in->latitude);
+    cJSON_AddNumberToObject(input, "longitude", in->longitude);
+    cJSON_AddStringToObject(input, "node_type", in->node_type == NODE_MEAN ? "mean" : "true");
+
+    cJSON_AddStringToObject(root, "house_system",
+                            r->house_system == HOUSES_PLACIDUS ? "placidus" : "equal");
+    cJSON_AddStringToObject(root, "sect", r->diurnal ? "diurnal" : "nocturnal");
+
+    cJSON *warnings = cJSON_AddArrayToObject(root, "warnings");
+    if (r->warnings & CHART_WARN_PLACIDUS_FALLBACK) {
+        cJSON_AddItemToArray(warnings, cJSON_CreateString("placidus_fallback_equal"));
+    }
+
+    cJSON *angles = cJSON_AddObjectToObject(root, "angles");
+    cJSON_AddNumberToObject(angles, "asc", r->asc);
+    cJSON_AddNumberToObject(angles, "mc", r->mc);
+
+    cJSON_AddItemToObject(root, "cusps", cJSON_CreateDoubleArray(r->cusps, 12));
+
+    cJSON *planets = cJSON_AddArrayToObject(root, "planets");
+    for (int p = 0; p < PLANET_COUNT; p++) {
+        cJSON_AddItemToArray(planets, body_json(&r->planets[p], planet_ids[p]));
+    }
+
+    cJSON *nodes = cJSON_AddObjectToObject(root, "nodes");
+    cJSON_AddItemToObject(nodes, "north", body_json(&r->north_node, NULL));
+    cJSON_AddItemToObject(nodes, "south", body_json(&r->south_node, NULL));
+    return root;
+}
+
+int main(int argc, char **argv)
+{
+    CliOptions opt = {
+        .input = {.node_type = NODE_TRUE},
+        .ephe_path = ALGEDI_DEFAULT_EPHE_DIR,
+    };
+    if (!parse_args(argc, argv, &opt)) {
+        usage(stderr);
+        return EXIT_FAILURE;
+    }
+
+    char err[ASTRO_ERR_LEN] = "";
+    if (astro_init(opt.ephe_path, err, sizeof err) != ASTRO_OK) {
+        fprintf(stderr, "erro ao inicializar as efemérides em %s: %s\n", opt.ephe_path, err);
+        return EXIT_FAILURE;
+    }
+
+    ChartResult result;
+    AstroStatus status = astro_compute(&opt.input, &result, err, sizeof err);
+    if (status != ASTRO_OK) {
+        fprintf(stderr, "erro: %s\n", err);
+        astro_shutdown();
+        return EXIT_FAILURE;
+    }
+
+    cJSON *json = chart_json(&opt.input, &result);
+    char *text = json ? cJSON_Print(json) : NULL;
+    int rc = EXIT_FAILURE;
+    if (text) {
+        puts(text);
+        rc = EXIT_SUCCESS;
+    } else {
+        fprintf(stderr, "erro: sem memória para gerar o JSON\n");
+    }
+    cJSON_free(text);
+    cJSON_Delete(json);
+    astro_shutdown();
+    return rc;
 }
