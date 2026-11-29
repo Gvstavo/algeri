@@ -1,0 +1,49 @@
+// Testes de static/js/wheel/pdf.js e do nome de arquivo da exportação (node:test).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { buildPdf, pdfString } from "../../static/js/wheel/pdf.js";
+import { fileBase, resolveVars } from "../../static/js/wheel/export.js";
+
+test("pdfString escapa e codifica em WinAnsi", () => {
+  assert.equal(pdfString("a(b)\\c"), "(a\\(b\\)\\\\c)");
+  assert.equal(pdfString("São"), "(S\\343o)");
+  assert.equal(pdfString("UTC−03:00"), "(UTC-03:00)");
+  assert.equal(pdfString("♈"), "(?)");
+});
+
+test("buildPdf: estrutura e xref coerentes", () => {
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+  const pdf = buildPdf({ jpeg, width: 10, height: 10, title: "Ana", subtitle: "São Paulo" });
+  const text = new TextDecoder("latin1").decode(pdf);
+  assert.ok(text.startsWith("%PDF-1.4\n"));
+  assert.ok(text.trimEnd().endsWith("%%EOF"));
+  const startxref = Number(/startxref\n(\d+)/.exec(text)[1]);
+  assert.equal(text.slice(startxref, startxref + 4), "xref");
+  // Cada entrada do xref aponta para "n 0 obj".
+  const entries = [...text.slice(startxref).matchAll(/^(\d{10}) 00000 n $/gm)].map((m) => Number(m[1]));
+  assert.equal(entries.length, 6);
+  entries.forEach((off, i) => assert.equal(text.slice(off, off + `${i + 1} 0 obj`.length), `${i + 1} 0 obj`));
+  assert.match(text, /\/Length 4 >>\nstream\n/);
+  const content = /<< \/Length (\d+) >>\nstream\n([\s\S]*?)\nendstream/.exec(text);
+  assert.equal(Number(content[1]), content[2].length); // conteúdo só ASCII
+  for (const line of text.slice(startxref).split("\n").slice(2, 9)) assert.equal(line.length + 1, 20);
+  assert.match(text, /\(S\\343o Paulo\) Tj/);
+});
+
+test("fileBase", () => {
+  assert.equal(fileBase("Ana Lúcia — 1990"), "algedi-ana-lucia-1990");
+  assert.equal(fileBase("***"), "algedi-mapa");
+});
+
+test("buildPdf corta texto longo", () => {
+  const pdf = buildPdf({ jpeg: new Uint8Array([0xff, 0xd9]), width: 1, height: 1, title: "x".repeat(300) });
+  const text = new TextDecoder("latin1").decode(pdf);
+  assert.match(text, /\(x+\.\.\.\) Tj/);
+});
+
+test("resolveVars", () => {
+  const vars = { "--a": "#111", "--b": "var(--a)" };
+  const read = (n) => vars[n] ?? "";
+  assert.equal(resolveVars("fill: var(--a);", read), "fill: #111;");
+  assert.equal(resolveVars("o: var(--x, 0.18);", read), "o: 0.18;");
+});
