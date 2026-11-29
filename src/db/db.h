@@ -46,6 +46,8 @@ void db_now(char out[DB_TIME_LEN]);
 
 /* Transações: BEGIN IMMEDIATE / COMMIT / ROLLBACK. */
 bool db_begin(sqlite3 *db);
+/* Transação só de leitura: um snapshot consistente no WAL (fechar com db_rollback). */
+bool db_begin_read(sqlite3 *db);
 bool db_commit(sqlite3 *db);
 void db_rollback(sqlite3 *db);
 

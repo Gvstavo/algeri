@@ -51,6 +51,7 @@ typedef struct {
     char moieties_json[512]; /* "" = padrão */
 } Settings;
 
+/* Sem linha em user_settings, devolve os padrões (REPO_OK). */
 RepoStatus settings_get(sqlite3 *db, int64_t user_id, Settings *out);
 RepoStatus settings_put(sqlite3 *db, int64_t user_id, const Settings *in);
 

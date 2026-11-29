@@ -207,6 +207,15 @@ static int read_body(struct mg_connection *conn, char **out, size_t *len)
     return 0;
 }
 
+/* memset que o compilador não remove. */
+static void secure_zero(void *p, size_t n)
+{
+    volatile unsigned char *v = p;
+    while (n--) {
+        *v++ = 0;
+    }
+}
+
 static int handle_api(const HttpServer *srv, struct mg_connection *conn, const char *path)
 {
     const struct mg_request_info *ri = mg_get_request_info(conn);
@@ -241,16 +250,22 @@ static int handle_api(const HttpServer *srv, struct mg_connection *conn, const c
     };
     HttpApiResponse res = {0};
     srv->api_handler(srv->api_user, &req, &res);
+    secure_zero(body, len); /* o corpo pode trazer senhas */
     free(body);
+    int status = res.status;
     if (res.body == NULL) {
         send_api_internal(conn);
-        return 500;
+        status = 500;
+    } else {
+        res.headers[sizeof res.headers - 1] = '\0';
+        send_body(conn, res.status, "application/json; charset=utf-8", res.body,
+                  res.headers[0] ? res.headers : NULL);
+        free(res.body);
     }
-    res.headers[sizeof res.headers - 1] = '\0';
-    send_body(conn, res.status, "application/json; charset=utf-8", res.body,
-              res.headers[0] ? res.headers : NULL);
-    free(res.body);
-    return res.status;
+    if (res.release) {
+        res.release(res.release_ctx);
+    }
+    return status;
 }
 
 static int handle_request(struct mg_connection *conn, void *data)

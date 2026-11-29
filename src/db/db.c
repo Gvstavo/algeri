@@ -85,6 +85,11 @@ bool db_begin(sqlite3 *db)
     return sqlite3_exec(db, "BEGIN IMMEDIATE", NULL, NULL, NULL) == SQLITE_OK;
 }
 
+bool db_begin_read(sqlite3 *db)
+{
+    return sqlite3_exec(db, "BEGIN DEFERRED", NULL, NULL, NULL) == SQLITE_OK;
+}
+
 bool db_commit(sqlite3 *db)
 {
     return sqlite3_exec(db, "COMMIT", NULL, NULL, NULL) == SQLITE_OK;

@@ -227,6 +227,16 @@ static cJSON *birth_json(const ChartRecord *rec)
     return j;
 }
 
+/* Offset salvo do mapa (StoredChart e exportação). */
+static void add_saved_time(cJSON *parent, const ChartRecord *rec)
+{
+    cJSON *st = cJSON_AddObjectToObject(parent, "saved_time");
+    cJSON_AddNumberToObject(st, "utc_offset_sec", rec->utc_offset_sec);
+    cJSON_AddStringToObject(st, "offset_source", rec->offset_source);
+    cJSON_AddBoolToObject(st, "is_dst", rec->is_dst);
+    cJSON_AddStringToObject(st, "tzdata_version", rec->tzdata_version);
+}
+
 /* Envelope do StoredChart, com o mapa já calculado (assume chart e warnings). */
 static cJSON *stored_envelope(const ChartRecord *rec, const BirthParsed *b, const TzResolution *time,
                               cJSON *chart, cJSON *warnings)
@@ -235,11 +245,7 @@ static cJSON *stored_envelope(const ChartRecord *rec, const BirthParsed *b, cons
     cJSON_AddStringToObject(j, "id", rec->public_id);
     cJSON_AddStringToObject(j, "name", rec->name);
     cJSON_AddItemToObject(j, "birth", birth_json(rec));
-    cJSON *st = cJSON_AddObjectToObject(j, "saved_time");
-    cJSON_AddNumberToObject(st, "utc_offset_sec", rec->utc_offset_sec);
-    cJSON_AddStringToObject(st, "offset_source", rec->offset_source);
-    cJSON_AddBoolToObject(st, "is_dst", rec->is_dst);
-    cJSON_AddStringToObject(st, "tzdata_version", rec->tzdata_version);
+    add_saved_time(j, rec);
     cJSON_AddItemToObject(j, "time", time_json(&b->tz, time));
     cJSON_AddItemToObject(j, "chart", chart);
     cJSON_AddItemToObject(j, "warnings", warnings ? warnings : cJSON_CreateArray());
@@ -726,39 +732,89 @@ static bool export_chart_item(void *ctx, const ChartRecord *rec)
     cJSON_AddStringToObject(j, "id", rec->public_id);
     cJSON_AddStringToObject(j, "name", rec->name);
     cJSON_AddItemToObject(j, "birth", birth_json(rec));
-    cJSON *st = cJSON_AddObjectToObject(j, "saved_time");
-    cJSON_AddNumberToObject(st, "utc_offset_sec", rec->utc_offset_sec);
-    cJSON_AddStringToObject(st, "offset_source", rec->offset_source);
-    cJSON_AddBoolToObject(st, "is_dst", rec->is_dst);
-    cJSON_AddStringToObject(st, "tzdata_version", rec->tzdata_version);
+    add_saved_time(j, rec);
     cJSON_AddStringToObject(j, "created_at", rec->created_at);
     cJSON_AddStringToObject(j, "updated_at", rec->updated_at);
     cJSON_AddItemToArray(ctx, j);
     return true;
 }
 
-static bool export_note_item(void *ctx, const NoteRecord *rec)
+typedef struct {
+    char *buf;
+    size_t len, cap;
+    size_t first; /* posição do primeiro item do array (sem vírgula antes) */
+    bool ok;
+} TextBuf;
+
+static void text_append(TextBuf *t, const char *s, size_t n)
 {
-    cJSON_AddItemToArray(ctx, note_json(rec));
-    return true;
+    if (!t->ok) {
+        return;
+    }
+    if (t->len + n + 1 > t->cap) {
+        size_t cap = t->cap ? t->cap : 4096;
+        while (cap < t->len + n + 1) {
+            cap *= 2;
+        }
+        char *p = realloc(t->buf, cap);
+        if (p == NULL) {
+            t->ok = false;
+            return;
+        }
+        t->buf = p;
+        t->cap = cap;
+    }
+    memcpy(t->buf + t->len, s, n);
+    t->len += n;
+    t->buf[t->len] = '\0';
 }
 
+static bool export_note_item(void *ctx, const NoteRecord *rec)
+{
+    TextBuf *t = ctx;
+    cJSON *j = note_json(rec);
+    char *txt = cJSON_PrintUnformatted(j);
+    cJSON_Delete(j);
+    if (txt == NULL) {
+        t->ok = false;
+        return false;
+    }
+    if (t->len > t->first) {
+        text_append(t, ",", 1);
+    }
+    text_append(t, txt, strlen(txt));
+    cJSON_free(txt);
+    return t->ok;
+}
+
+/* Limite -1: todas as linhas (LIMIT -1 no SQLite); a exportação não corta. */
 cJSON *export_charts_json(sqlite3 *db, int64_t user_id)
 {
     cJSON *arr = cJSON_CreateArray();
-    if (chart_list(db, user_id, NULL, NULL, CHART_QUOTA * 2, export_chart_item, arr) != REPO_OK) {
+    if (chart_list(db, user_id, NULL, NULL, -1, export_chart_item, arr) != REPO_OK) {
         cJSON_Delete(arr);
         return NULL;
     }
     return arr;
 }
 
-cJSON *export_notes_json(sqlite3 *db, int64_t user_id)
+char *export_body(sqlite3 *db, int64_t user_id, const char *head)
 {
-    cJSON *arr = cJSON_CreateArray();
-    if (note_list(db, user_id, NOTES_ALL, NULL, NULL, NOTE_QUOTA * 2, export_note_item, arr) != REPO_OK) {
-        cJSON_Delete(arr);
+    size_t hlen = strlen(head);
+    if (hlen < 2 || head[hlen - 1] != '}') {
         return NULL;
     }
-    return arr;
+    TextBuf t = {.ok = true};
+    text_append(&t, head, hlen - 1);
+    text_append(&t, hlen > 2 ? ",\"notes\":[" : "\"notes\":[", hlen > 2 ? 10 : 9);
+    t.first = t.len;
+    if (note_list(db, user_id, NOTES_ALL, NULL, NULL, -1, export_note_item, &t) != REPO_OK) {
+        t.ok = false;
+    }
+    text_append(&t, "]}", 2);
+    if (!t.ok) {
+        free(t.buf);
+        return NULL;
+    }
+    return t.buf;
 }

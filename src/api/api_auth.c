@@ -7,6 +7,7 @@
 #include <sodium.h>
 
 #include "api_internal.h"
+#include "chart_json.h"
 
 _Static_assert(sizeof((User){0}.email) >= AUTH_EMAIL_MAX + 1, "User.email");
 _Static_assert(sizeof((User){0}.password_hash) >= AUTH_HASH_MAX, "User.password_hash");
@@ -375,6 +376,22 @@ static void handle_register(Api *api, sqlite3 *db, const ApiRequest *req, ApiRes
 
 /* --- POST /api/auth/login -------------------------------------------------- */
 
+typedef enum { PASS_OK, PASS_CHANGED, PASS_ERR } PassCheck;
+
+/* Dentro de uma transação: o hash da conta ainda é o que foi verificado? */
+static PassCheck hash_unchanged(sqlite3 *db, const User *u)
+{
+    User now;
+    RepoStatus rs = user_find_by_id(db, u->id, &now);
+    if (rs == REPO_NOT_FOUND) {
+        return PASS_CHANGED;
+    }
+    if (rs != REPO_OK) {
+        return PASS_ERR;
+    }
+    return strcmp(now.password_hash, u->password_hash) == 0 ? PASS_OK : PASS_CHANGED;
+}
+
 static void handle_login(Api *api, sqlite3 *db, const ApiRequest *req, ApiResponse *res)
 {
     cJSON *root = read_body(req, res);
@@ -427,13 +444,10 @@ static void handle_login(Api *api, sqlite3 *db, const ApiRequest *req, ApiRespon
     bool ok = auth_verify_password(found == REPO_OK ? u.password_hash : api->dummy_hash,
                                    plausible ? password : "") &&
               found == REPO_OK;
-    if (ok && auth_needs_rehash(&api->params, u.password_hash)) {
-        char hash[AUTH_HASH_MAX];
-        if (auth_hash_password(&api->params, password, hash) &&
-            user_set_password_hash(db, u.id, hash) != REPO_OK) {
-            fprintf(stderr, "api: falha ao refazer o hash da senha\n");
-        }
-        sodium_memzero(hash, sizeof hash);
+    char rehash[AUTH_HASH_MAX] = "";
+    if (ok && auth_needs_rehash(&api->params, u.password_hash) &&
+        !auth_hash_password(&api->params, password, rehash)) {
+        rehash[0] = '\0';
     }
     hashing_leave(api);
     if (!ok) {
@@ -450,10 +464,22 @@ static void handle_login(Api *api, sqlite3 *db, const ApiRequest *req, ApiRespon
     }
     cJSON_Delete(root);
     session_purge_expired(db, now);
+    /* A senha pode ter mudado durante o Argon2: a sessão só nasce se o hash
+       verificado ainda é o da conta (troca de senha encerra as sessões). */
     char csrf[AUTH_TOKEN_TEXT];
-    if (!start_session(api, db, &u, res, csrf)) {
+    PassCheck pc = db_begin(db) ? hash_unchanged(db, &u) : PASS_ERR;
+    if (pc == PASS_OK && rehash[0] && user_set_password_hash(db, u.id, rehash) != REPO_OK) {
+        fprintf(stderr, "api: falha ao refazer o hash da senha\n");
+    }
+    sodium_memzero(rehash, sizeof rehash);
+    if (pc != PASS_OK || !start_session(api, db, &u, res, csrf) || !db_commit(db)) {
+        db_rollback(db);
         res->headers[0] = '\0';
-        respond_error(res, 500, "internal", "Erro interno.");
+        if (pc == PASS_CHANGED) {
+            respond_error(res, 401, "unauthenticated", "E-mail ou senha incorretos.");
+        } else {
+            respond_error(res, 500, "internal", "Erro interno.");
+        }
         return;
     }
     respond(res, 200, me_json(&u, csrf));
@@ -511,7 +537,7 @@ static void handle_me(Api *api, sqlite3 *db, const ApiRequest *req, ApiResponse 
 /* --- /api/account ------------------------------------------------------------ */
 
 /* Confere a senha da conta da sessão com o limitador do login (a mesma
-   chave). true: senha certa; senão já respondeu (400, 429 ou 503). */
+   chave). true: senha certa; senão já respondeu (400, 429, 500 ou 503). */
 static bool check_password(Api *api, sqlite3 *db, const User *u, const char *password, const char *field,
                            ApiResponse *res)
 {
@@ -541,6 +567,18 @@ static bool check_password(Api *api, sqlite3 *db, const User *u, const char *pas
         fprintf(stderr, "api: falha ao limpar login_attempts\n");
     }
     return true;
+}
+
+/* Zera os campos de senha do corpo antes de liberá-lo. */
+static void wipe_secrets(cJSON *root)
+{
+    static const char *const names[] = {"password", "current_password", "new_password"};
+    for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
+        cJSON *f = cJSON_GetObjectItemCaseSensitive(root, names[i]);
+        if (cJSON_IsString(f)) {
+            sodium_memzero(f->valuestring, strlen(f->valuestring));
+        }
+    }
 }
 
 /* Sessão + usuário + corpo JSON, para as rotas de conta com corpo. */
@@ -580,39 +618,46 @@ static void handle_password(Api *api, sqlite3 *db, const ApiRequest *req, ApiRes
     const char *next = string_field(root, "new_password");
     long nlen = next ? auth_text_length(next) : -1;
     if (nlen < AUTH_PASSWORD_MIN || nlen > AUTH_PASSWORD_MAX) {
+        wipe_secrets(root);
         cJSON_Delete(root);
         respond_field(res, "new_password", "A senha precisa ter de 10 a 256 caracteres.");
         return;
     }
     if (!check_password(api, db, &u, current, "current_password", res)) {
+        wipe_secrets(root);
         cJSON_Delete(root);
         return;
     }
     char hash[AUTH_HASH_MAX];
     bool hashed = hashing_enter(api, res);
     if (!hashed) {
+        wipe_secrets(root);
         cJSON_Delete(root);
         return;
     }
     hashed = auth_hash_password(&api->params, next, hash);
     hashing_leave(api);
+    wipe_secrets(root);
     cJSON_Delete(root);
-    /* Nova senha, todas as sessões encerradas e uma sessão nova para esta. */
+    /* Nova senha, todas as sessões encerradas e uma sessão nova para esta,
+       se a senha não mudou por outra requisição durante o Argon2. */
     char csrf[AUTH_TOKEN_TEXT];
-    bool ok = hashed && db_begin(db) && user_set_password_hash(db, u.id, hash) == REPO_OK &&
+    PassCheck pc = hashed && db_begin(db) ? hash_unchanged(db, &u) : PASS_ERR;
+    bool ok = pc == PASS_OK && user_set_password_hash(db, u.id, hash) == REPO_OK &&
               session_delete_user(db, u.id) == REPO_OK && start_session(api, db, &u, res, csrf) && db_commit(db);
     sodium_memzero(hash, sizeof hash);
     if (!ok) {
         db_rollback(db);
         res->headers[0] = '\0';
-        respond_error(res, 500, "internal", "Erro interno.");
+        if (pc == PASS_CHANGED) {
+            respond_error(res, 409, "conflict", "A senha foi alterada por outra sessão. Entre de novo.");
+        } else {
+            respond_error(res, 500, "internal", "Erro interno.");
+        }
         return;
     }
     respond_empty(res, 204);
 }
-
-static const char *const part_names[] = {"eros", "necessity", "courage", "victory", "nemesis"};
-static const char *const planet_names[] = {"sun", "moon", "mercury", "venus", "mars", "jupiter", "saturn"};
 
 static cJSON *settings_json(const Settings *st)
 {
@@ -640,23 +685,16 @@ static const char *parse_settings(const cJSON *root, Settings *out)
     }
     snprintf(out->theme, sizeof out->theme, "%s", theme);
     snprintf(out->node_type, sizeof out->node_type, "%s", node);
-    const cJSON *parts = cJSON_GetObjectItemCaseSensitive(root, "default_parts");
-    if (!cJSON_IsArray(parts) || cJSON_GetArraySize(parts) > 5) {
+    unsigned mask = 0;
+    if (!parse_parts(cJSON_GetObjectItemCaseSensitive(root, "default_parts"), &mask)) {
         return "default_parts";
     }
+    /* Regravado pelo servidor: ordem canônica, sem duplicatas. */
     cJSON *clean = cJSON_CreateArray();
-    const cJSON *p;
-    cJSON_ArrayForEach(p, parts)
-    {
-        bool known = false;
-        for (size_t i = 0; cJSON_IsString(p) && i < sizeof part_names / sizeof part_names[0]; i++) {
-            known = known || strcmp(p->valuestring, part_names[i]) == 0;
+    for (int p = 0; p < PART_COUNT; p++) {
+        if (mask & PART_BIT(p)) {
+            cJSON_AddItemToArray(clean, cJSON_CreateString(chart_part_id(p)));
         }
-        if (!known) {
-            cJSON_Delete(clean);
-            return "default_parts";
-        }
-        cJSON_AddItemToArray(clean, cJSON_CreateString(p->valuestring));
     }
     char *txt = cJSON_PrintUnformatted(clean);
     cJSON_Delete(clean);
@@ -664,17 +702,13 @@ static const char *parse_settings(const cJSON *root, Settings *out)
     cJSON_free(txt);
     const cJSON *moi = cJSON_GetObjectItemCaseSensitive(root, "moieties");
     if (moi && !cJSON_IsNull(moi)) {
-        if (!cJSON_IsObject(moi) || cJSON_GetArraySize(moi) != 7) {
+        double v[PLANET_COUNT];
+        if (!parse_moieties(moi, v)) {
             return "moieties";
         }
         cJSON *m = cJSON_CreateObject();
-        for (size_t i = 0; i < 7; i++) {
-            const cJSON *v = cJSON_GetObjectItemCaseSensitive(moi, planet_names[i]);
-            if (!cJSON_IsNumber(v) || !(v->valuedouble > 0 && v->valuedouble <= 15)) {
-                cJSON_Delete(m);
-                return "moieties";
-            }
-            cJSON_AddNumberToObject(m, planet_names[i], v->valuedouble);
+        for (int p = 0; p < PLANET_COUNT; p++) {
+            cJSON_AddNumberToObject(m, chart_planet_id(p), v[p]);
         }
         txt = cJSON_PrintUnformatted(m);
         cJSON_Delete(m);
@@ -691,12 +725,7 @@ static void handle_settings_get(Api *api, sqlite3 *db, const ApiRequest *req, Ap
     if (!api_require_session(api, db, req, res, &s)) {
         return;
     }
-    RepoStatus rs = settings_get(db, s.user_id, &st);
-    if (rs == REPO_NOT_FOUND) { /* conta antiga sem linha: o padrão */
-        st = (Settings){.theme = "night", .node_type = "true", .default_parts_json = "[]"};
-        rs = REPO_OK;
-    }
-    if (rs != REPO_OK) {
+    if (settings_get(db, s.user_id, &st) != REPO_OK) {
         respond_error(res, 500, "internal", "Erro interno.");
         return;
     }
@@ -725,6 +754,12 @@ static void handle_settings_put(Api *api, sqlite3 *db, const ApiRequest *req, Ap
     respond(res, 200, settings_json(&st));
 }
 
+static void export_done(void *ctx)
+{
+    Api *api = ctx;
+    atomic_fetch_sub(&api->exporting, 1);
+}
+
 static void handle_export(Api *api, sqlite3 *db, const ApiRequest *req, ApiResponse *res)
 {
     Session s;
@@ -733,36 +768,51 @@ static void handle_export(Api *api, sqlite3 *db, const ApiRequest *req, ApiRespo
     if (!api_require_session(api, db, req, res, &s)) {
         return;
     }
-    /* Leitura consistente: tudo dentro de uma transação. */
-    if (sqlite3_exec(db, "BEGIN", NULL, NULL, NULL) != SQLITE_OK) {
-        respond_error(res, 500, "internal", "Erro interno.");
+    /* Uma exportação por vez no servidor, da montagem até o fim do envio
+       (o contador cai em export_done): o corpo pode ter centenas de MB. */
+    if (atomic_fetch_add(&api->exporting, 1) >= 1) {
+        atomic_fetch_sub(&api->exporting, 1);
+        respond_error(res, 503, "busy", "Servidor ocupado. Tente de novo em instantes.");
         return;
     }
-    RepoStatus rs = user_find_by_id(db, s.user_id, &u);
-    RepoStatus rss = rs == REPO_OK ? settings_get(db, s.user_id, &st) : rs;
-    if (rss == REPO_NOT_FOUND && rs == REPO_OK) {
-        st = (Settings){.theme = "night", .node_type = "true", .default_parts_json = "[]"};
-        rss = REPO_OK;
+    /* Leitura consistente: tudo no mesmo snapshot. */
+    RepoStatus rs = db_begin_read(db) ? user_find_by_id(db, s.user_id, &u) : REPO_ERR_DB;
+    if (rs == REPO_OK) {
+        rs = settings_get(db, s.user_id, &st);
     }
-    cJSON *charts = rss == REPO_OK ? export_charts_json(db, s.user_id) : NULL;
-    cJSON *notes = charts ? export_notes_json(db, s.user_id) : NULL;
+    char *body = NULL;
+    if (rs == REPO_OK) {
+        cJSON *out = cJSON_CreateObject();
+        cJSON *acc = cJSON_AddObjectToObject(out, "account");
+        cJSON_AddStringToObject(acc, "email", u.email);
+        cJSON_AddStringToObject(acc, "display_name", u.display_name);
+        cJSON_AddStringToObject(acc, "created_at", u.created_at);
+        cJSON_AddItemToObject(out, "settings", settings_json(&st));
+        cJSON *charts = export_charts_json(db, s.user_id);
+        if (charts) {
+            cJSON_AddItemToObject(out, "charts", charts);
+            char *head = cJSON_PrintUnformatted(out);
+            body = head ? export_body(db, s.user_id, head) : NULL;
+            cJSON_free(head);
+        }
+        cJSON_Delete(out);
+    }
     db_rollback(db); /* só leitura */
-    if (notes == NULL) {
-        cJSON_Delete(charts);
-        respond_error(res, 500, "internal", "Erro interno.");
+    if (body == NULL) {
+        atomic_fetch_sub(&api->exporting, 1);
+        if (rs == REPO_NOT_FOUND) {
+            respond_error(res, 401, "unauthenticated", "Entre na sua conta.");
+        } else {
+            respond_error(res, 500, "internal", "Erro interno.");
+        }
         return;
     }
-    cJSON *out = cJSON_CreateObject();
-    cJSON *acc = cJSON_AddObjectToObject(out, "account");
-    cJSON_AddStringToObject(acc, "email", u.email);
-    cJSON_AddStringToObject(acc, "display_name", u.display_name);
-    cJSON_AddStringToObject(acc, "created_at", u.created_at);
-    cJSON_AddItemToObject(out, "settings", settings_json(&st));
-    cJSON_AddItemToObject(out, "charts", charts);
-    cJSON_AddItemToObject(out, "notes", notes);
+    res->release = export_done;
+    res->release_ctx = api;
     snprintf(res->headers, sizeof res->headers,
              "Content-Disposition: attachment; filename=\"algedi-dados.json\"\r\n");
-    respond(res, 200, out);
+    res->status = 200;
+    res->body = body;
 }
 
 static void handle_delete_account(Api *api, sqlite3 *db, const ApiRequest *req, ApiResponse *res)
@@ -774,19 +824,26 @@ static void handle_delete_account(Api *api, sqlite3 *db, const ApiRequest *req, 
         return;
     }
     bool ok = check_password(api, db, &u, string_field(root, "password"), "password", res);
+    wipe_secrets(root);
     cJSON_Delete(root);
     if (!ok) {
         return;
     }
-    /* A conta e tudo dela (cascata), mais as linhas do limitador do e-mail. */
-    unsigned char klogin[32], kreg[32];
+    /* A conta e tudo dela (cascata), mais a linha do limitador de login. */
+    /* A linha de cadastro fica: o limite por e-mail vale também entre
+       cadastro e exclusão repetidos. */
+    unsigned char klogin[32];
     auth_attempt_key(api->attempt_key, "login", u.email, klogin);
-    auth_attempt_key(api->attempt_key, "register", u.email, kreg);
-    bool done = db_begin(db) && user_delete(db, u.id) == REPO_OK && attempt_clear(db, klogin) == REPO_OK &&
-                attempt_clear(db, kreg) == REPO_OK && db_commit(db);
+    PassCheck pc = db_begin(db) ? hash_unchanged(db, &u) : PASS_ERR;
+    bool done = pc == PASS_OK && user_delete(db, u.id) == REPO_OK && attempt_clear(db, klogin) == REPO_OK &&
+                db_commit(db);
     if (!done) {
         db_rollback(db);
-        respond_error(res, 500, "internal", "Erro interno.");
+        if (pc == PASS_CHANGED) {
+            respond_error(res, 409, "conflict", "A senha foi alterada por outra sessão. Entre de novo.");
+        } else {
+            respond_error(res, 500, "internal", "Erro interno.");
+        }
         return;
     }
     set_session_cookie(api, res, "", 0);

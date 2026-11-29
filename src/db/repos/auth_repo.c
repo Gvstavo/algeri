@@ -287,8 +287,10 @@ RepoStatus session_delete_user(sqlite3 *db, int64_t user_id)
 RepoStatus settings_get(sqlite3 *db, int64_t user_id, Settings *out)
 {
     sqlite3_stmt *st;
-    if (!prepare(db, "SELECT theme, node_type, default_parts, coalesce(moieties, '') FROM user_settings"
-                     " WHERE user_id = ?",
+    /* Sem linha: os padrões (os mesmos DEFAULT da tabela). */
+    if (!prepare(db,
+                 "SELECT coalesce(s.theme, 'night'), coalesce(s.node_type, 'true'), coalesce(s.default_parts, '[]'),"
+                 " coalesce(s.moieties, '') FROM (SELECT 1) LEFT JOIN user_settings s ON s.user_id = ?",
                  &st)) {
         return REPO_ERR_DB;
     }
@@ -301,7 +303,7 @@ RepoStatus settings_get(sqlite3 *db, int64_t user_id, Settings *out)
         copy_text(st, 3, out->moieties_json, sizeof out->moieties_json);
     }
     sqlite3_finalize(st);
-    return rc == SQLITE_ROW ? REPO_OK : rc == SQLITE_DONE ? REPO_NOT_FOUND : REPO_ERR_DB;
+    return rc == SQLITE_ROW ? REPO_OK : REPO_ERR_DB;
 }
 
 RepoStatus settings_put(sqlite3 *db, int64_t user_id, const Settings *in)

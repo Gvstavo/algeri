@@ -49,6 +49,9 @@ typedef struct {
     int status;
     char *body; /* JSON alocado com malloc ("" em 204): liberar com api_response_free ou free */
     char headers[API_HEADERS_MAX]; /* linhas extras de cabeçalho ("Set-Cookie: ...\r\n") ou "" */
+    /* Chamado (se não NULL) depois que o corpo foi enviado e liberado. */
+    void (*release)(void *ctx);
+    void *release_ctx;
 } ApiResponse;
 
 /* As efemérides (astro_init) precisam estar inicializadas antes. */

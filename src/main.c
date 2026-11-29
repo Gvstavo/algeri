@@ -35,6 +35,8 @@ static void api_adapter(void *user, const HttpApiRequest *req, HttpApiResponse *
     api_handle(user, &r, &out);
     res->status = out.status;
     res->body = out.body; /* malloc: o servidor libera */
+    res->release = out.release;
+    res->release_ctx = out.release_ctx;
     _Static_assert(sizeof res->headers == sizeof out.headers, "tamanhos dos cabeçalhos");
     memcpy(res->headers, out.headers, sizeof res->headers);
 }

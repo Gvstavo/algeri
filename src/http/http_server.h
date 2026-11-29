@@ -37,6 +37,8 @@ typedef struct {
     int status;
     char *body; /* JSON alocado com malloc ("" em 204); o servidor libera */
     char headers[HTTP_API_HEADERS_MAX]; /* linhas extras ("Set-Cookie: ...\r\n") ou "" */
+    void (*release)(void *ctx); /* chamado depois de enviar e liberar o corpo, se não NULL */
+    void *release_ctx;
 } HttpApiResponse;
 
 typedef void (*HttpApiHandler)(void *user, const HttpApiRequest *req, HttpApiResponse *res);
