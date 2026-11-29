@@ -93,9 +93,22 @@ target_link_libraries(astro_server PRIVATE
   astro_core sqlite3 cjson civetweb inih PkgConfig::SODIUM)
 algedi_project_target(astro_server)
 
+# Importação do GeoNames (biblioteca, para ser testada) e o executável.
+add_library(geonames_import STATIC tools/import_geonames/geonames_import.c)
+target_include_directories(geonames_import PUBLIC tools/import_geonames)
+# geo_repo: GEO_SCHEMA_VERSION e a validação de zona são compartilhados.
+target_link_libraries(geonames_import PUBLIC sqlite3 geo_repo)
+algedi_project_target(geonames_import)
+
 add_executable(import_geonames tools/import_geonames/main.c)
-target_link_libraries(import_geonames PRIVATE sqlite3)
+target_link_libraries(import_geonames PRIVATE geonames_import)
 algedi_project_target(import_geonames)
+
+# Repositórios: todo SQL do servidor mora em src/db/repos/.
+add_library(geo_repo STATIC src/db/repos/geo_repo.c)
+target_include_directories(geo_repo PUBLIC src/db/repos)
+target_link_libraries(geo_repo PUBLIC sqlite3)
+algedi_project_target(geo_repo)
 
 # --- Testes ------------------------------------------------------------------
 
@@ -123,4 +136,12 @@ if(BUILD_TESTING)
     ALGEDI_TEST_EPHE_DIR="${CMAKE_SOURCE_DIR}/ephe")
   algedi_project_target(test_aspects_parts_stars)
   add_test(NAME test_aspects_parts_stars COMMAND test_aspects_parts_stars)
+
+  add_executable(test_geo tests/unit/test_geo.c)
+  target_link_libraries(test_geo PRIVATE geonames_import geo_repo unity)
+  target_compile_definitions(test_geo PRIVATE
+    ALGEDI_TEST_FIXTURES="${CMAKE_SOURCE_DIR}/tests/fixtures"
+    ALGEDI_TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
+  algedi_project_target(test_geo)
+  add_test(NAME test_geo COMMAND test_geo)
 endif()

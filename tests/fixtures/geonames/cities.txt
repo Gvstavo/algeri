@@ -1,0 +1,11 @@
+# comentário: linha ignorada
+3448439	São Paulo	Sao Paulo	Sampa,San Paulo,Sao Paulo,São Paulo	-23.5475	-46.63611	P	PPLA	BR		27	3550308			10021295		769	America/Sao_Paulo	2024-01-01
+3388368	São Paulo de Olivença	Sao Paulo de Olivenca		-3.37833	-68.8725	P	PPL	BR		04				13000		60	America/Manaus	2024-01-01
+6317136	Fernando de Noronha (Distrito Estadual)	Fernando de Noronha (Distrito Estadual)	Noronha	-3.84028	-32.41083	P	PPLA2	BR		30				3101			America/Recife	2024-01-01
+2643743	London	London	Londres,Londra,Sao Paulo Ficticio	51.50853	-0.12574	P	PPLC	GB		ENG				8961989		25	Europe/London	2024-01-01
+9999991	Linha Ruim	Linha Ruim		nao-numero	-46.0	P	PPL	BR		27				10			America/Sao_Paulo	2024-01-01
+9999992	Poucas Colunas	Poucas Colunas
+9999993	Sem Zona	Sem Zona		-10.0	-50.0	P	PPL	BR		27				10				2024-01-01
+9999994	Latitude Ruim	Latitude Ruim		91.0	-50.0	P	PPL	BR		27				10			America/Sao_Paulo	2024-01-01
+3448439	Duplicata de Sao Paulo	Duplicata		-23.5	-46.6	P	PPL	BR		27				1			America/Sao_Paulo	2024-01-01
+9999995	Zona Maliciosa	Zona Maliciosa		-10.0	-50.0	P	PPL	BR		27				10			../../etc/passwd	2024-01-01

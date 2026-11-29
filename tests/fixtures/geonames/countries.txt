@@ -1,0 +1,4 @@
+# ISO	ISO3	ISO-Numeric	fips	Country
+#comentário
+BR	BRA	076	BR	Brazil	Brasilia
+GB	GBR	826	UK	United Kingdom	London
