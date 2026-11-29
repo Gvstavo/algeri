@@ -6,6 +6,7 @@ import { navigate } from "../router.js";
 import { session } from "../session.js";
 import { formatBirthLocal } from "../time-format.js";
 import "../components/astro-wheel.js";
+import { wheelExport } from "../components/wheel-export.js";
 import "../tables/dignity-table.js";
 import "../tables/aspect-table.js";
 import "../tables/points-table.js";
@@ -32,13 +33,19 @@ export function chartView({ title, birth, result, extraWarnings = [] }) {
   const warnings = [...chart.warnings, ...(time.warnings ?? [])].map((w) => WARNINGS[w] ?? w);
   const make = (tag) => { const el = h(tag, {}); el.chart = chart; return el; };
   const all = [...warnings.map((w) => h("li", {}, w)), ...extraWarnings];
+  const sect = chart.sect === "diurnal" ? "mapa diurno" : "mapa noturno";
+  const place = birth.place?.name ?? "";
+  const when = formatBirthLocal(birth.date, birth.time);
+  const subtitle = `${place} · ${when} · ${time.result.label} · ${sect}`;
+  const wheel = make("astro-wheel");
   return [
     h("header", { class: "chart-head" },
       h("h1", {}, title),
-      h("p", {}, `${birth.place?.name ?? ""} · ${formatBirthLocal(birth.date, birth.time)} · `,
-        h("strong", {}, time.result.label), ` · ${chart.sect === "diurnal" ? "mapa diurno" : "mapa noturno"}`)),
+      h("p", {}, `${place} · ${when} · `,
+        h("strong", {}, time.result.label), ` · ${sect}`)),
     all.length ? h("ul", { class: "warnings", role: "note" }, all) : null,
-    h("div", { class: "chart-grid" }, make("astro-wheel"),
+    wheelExport(wheel, { title, subtitle }),
+    h("div", { class: "chart-grid" }, wheel,
       h("div", { class: "tables" }, make("dignity-table"), make("aspect-table"))),
     h("div", { class: "tables two" }, make("points-table"), make("stars-table")),
   ].filter(Boolean);
