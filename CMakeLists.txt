@@ -119,9 +119,14 @@ target_include_directories(auth_repo PUBLIC src/db/repos)
 target_link_libraries(auth_repo PUBLIC db PRIVATE PkgConfig::SODIUM)
 algedi_project_target(auth_repo)
 
-add_library(api STATIC src/api/api.c src/api/api_auth.c)
+add_library(data_repo STATIC src/db/repos/data_repo.c)
+target_include_directories(data_repo PUBLIC src/db/repos)
+target_link_libraries(data_repo PUBLIC db)
+algedi_project_target(data_repo)
+
+add_library(api STATIC src/api/api.c src/api/api_auth.c src/api/api_charts.c)
 target_include_directories(api PUBLIC src/api)
-target_link_libraries(api PUBLIC chart_json time_tz geo_repo db auth auth_repo astro_core cjson)
+target_link_libraries(api PUBLIC chart_json time_tz geo_repo db auth auth_repo data_repo astro_core cjson)
 algedi_project_target(api)
 
 add_executable(astro_server src/main.c)

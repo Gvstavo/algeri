@@ -338,8 +338,7 @@ TzStatus tz_resolve(const TzContext *ctx, const TzInput *in, TzResolution *out)
     if (ctx == NULL || in == NULL || out == NULL || !input_is_valid(in)) {
         return TZ_ERR_INVALID_INPUT;
     }
-    int64_t local = days_from_civil(in->year, in->month, in->day) * 86400 + in->hour * 3600 +
-                    in->minute * 60 + in->second;
+    int64_t local = tz_local_seconds(in);
 
     if (in->mode == TZ_MODE_MANUAL) {
         out->has_result = true;
@@ -369,4 +368,10 @@ TzStatus tz_resolve(const TzContext *ctx, const TzInput *in, TzResolution *out)
         memset(out, 0, sizeof *out);
     }
     return status;
+}
+
+int64_t tz_local_seconds(const TzInput *in)
+{
+    return days_from_civil(in->year, in->month, in->day) * 86400 + in->hour * 3600 + in->minute * 60 +
+           in->second;
 }

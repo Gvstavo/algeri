@@ -25,6 +25,11 @@ static const char *const sign_ids[12] = {
     "libra", "scorpio", "sagittarius", "capricorn", "aquarius", "pisces",
 };
 
+const char *chart_part_id(int part)
+{
+    return part >= 0 && part < PART_COUNT ? part_ids[part] : NULL;
+}
+
 const char *chart_planet_id(int planet)
 {
     return planet >= 0 && planet < PLANET_COUNT ? planet_ids[planet] : NULL;

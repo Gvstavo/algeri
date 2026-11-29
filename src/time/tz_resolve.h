@@ -110,6 +110,10 @@ const char *tz_data_version(void);
  */
 TzStatus tz_resolve(const TzContext *ctx, const TzInput *in, TzResolution *out);
 
+/* Hora civil de in (data e hora, sem fuso) em segundos desde 1970-01-01
+   00:00, como se fosse UTC; o instante é isso menos o offset. */
+int64_t tz_local_seconds(const TzInput *in);
+
 /* Dia juliano (UT) de um instante Unix. */
 double tz_unix_to_jd(int64_t utc_unix);
 

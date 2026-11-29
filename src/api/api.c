@@ -149,7 +149,7 @@ static bool parse_decimal(const char *s, double *out)
     return true;
 }
 
-static bool parse_int_strict(const char *s, long min, long max, long *out)
+bool parse_int_strict(const char *s, long min, long max, long *out)
 {
     if (s == NULL || *s == '\0' || strlen(s) > 12) {
         return false;
@@ -183,7 +183,7 @@ static int hexval(char c)
  * Valor de key na query string (form-urlencoded). 1: achou; 0: ausente;
  * -1: malformado (escape inválido, NUL, longo demais ou chave repetida).
  */
-static int query_get(const char *query, const char *key, char *out, size_t out_len)
+int query_get(const char *query, const char *key, char *out, size_t out_len)
 {
     int found = 0;
     size_t klen = strlen(key);
@@ -227,9 +227,31 @@ static int query_get(const char *query, const char *key, char *out, size_t out_l
 
 /* --- TimeResolution ---------------------------------------------------- */
 
-static const char *source_id(TzOffsetSource s)
+/* Tabelas únicas de texto dos enums do fuso (API e banco usam as mesmas). */
+static const char *const mode_ids[] = {"auto", "dst", "standard", "lmt", "manual"};
+static const char *const source_ids[] = {"tzdata", "lmt", "manual"};
+_Static_assert(sizeof mode_ids / sizeof mode_ids[0] == TZ_MODE_MANUAL + 1, "mode_ids e TzMode");
+_Static_assert(sizeof source_ids / sizeof source_ids[0] == TZ_SOURCE_MANUAL + 1, "source_ids e TzOffsetSource");
+
+const char *tz_mode_id(TzMode m)
 {
-    return s == TZ_SOURCE_LMT ? "lmt" : s == TZ_SOURCE_MANUAL ? "manual" : "tzdata";
+    return mode_ids[m];
+}
+
+const char *source_id(TzOffsetSource s)
+{
+    return source_ids[s];
+}
+
+bool source_from(const char *s, TzOffsetSource *out)
+{
+    for (size_t i = 0; i < sizeof source_ids / sizeof source_ids[0]; i++) {
+        if (strcmp(s, source_ids[i]) == 0) {
+            *out = (TzOffsetSource)i;
+            return true;
+        }
+    }
+    return false;
 }
 
 /* "UTC−03:00" (sinal U+2212), com segundos se houver; prefixo LMT, sufixos. */
@@ -268,7 +290,7 @@ static cJSON *option_json(const TzOption *o)
     return j;
 }
 
-static cJSON *time_json(const TzInput *in, const TzResolution *r)
+cJSON *time_json(const TzInput *in, const TzResolution *r)
 {
     cJSON *j = cJSON_CreateObject();
     cJSON_AddStringToObject(j, "tz_id", in->tz_id ? in->tz_id : "");
@@ -303,11 +325,10 @@ static cJSON *time_json(const TzInput *in, const TzResolution *r)
     return j;
 }
 
-static bool mode_from(const char *s, TzMode *m)
+bool mode_from(const char *s, TzMode *m)
 {
-    static const char *const names[] = {"auto", "dst", "standard", "lmt", "manual"};
-    for (int i = 0; i < 5; i++) {
-        if (strcmp(s, names[i]) == 0) {
+    for (size_t i = 0; i < sizeof mode_ids / sizeof mode_ids[0]; i++) {
+        if (strcmp(s, mode_ids[i]) == 0) {
             *m = (TzMode)i;
             return true;
         }
@@ -316,7 +337,7 @@ static bool mode_from(const char *s, TzMode *m)
 }
 
 /* Responde o erro de um TzStatus (docs/api.md); true se respondeu, false em TZ_OK. */
-static bool respond_tz_status(ApiResponse *res, TzStatus st, const char *tz_field)
+bool respond_tz_status(ApiResponse *res, TzStatus st, const char *tz_field)
 {
     switch (st) {
     case TZ_OK:
@@ -402,24 +423,8 @@ static void handle_time_resolve(Api *api, const ApiRequest *req, ApiResponse *re
 
 /* --- POST /api/charts/compute ----------------------------------------- */
 
-typedef struct {
-    TzInput tz;
-    char tz_id[TZ_ID_MAX + 1];
-    ChartInput chart;
-} BirthParsed;
-
-/* Caracteres (code points) de um texto UTF-8. */
-static size_t utf8_length(const char *s)
-{
-    size_t n = 0;
-    for (; *s; s++) {
-        n += ((unsigned char)*s & 0xC0) != 0x80;
-    }
-    return n;
-}
-
 /* Lê o BirthInput (docs/api.md). Devolve o campo inválido, ou NULL. */
-static const char *parse_birth(const cJSON *root, BirthParsed *b, const char **why)
+const char *parse_birth(const cJSON *root, BirthParsed *b, const char **why)
 {
     memset(b, 0, sizeof *b);
     b->tz.fold = -1;
@@ -458,10 +463,15 @@ static const char *parse_birth(const cJSON *root, BirthParsed *b, const char **w
         return "place.city_id";
     }
     if (name && !cJSON_IsNull(name) &&
-        (!cJSON_IsString(name) || utf8_length(name->valuestring) > NAME_MAX_CHARS)) {
-        *why = "Nome do local com mais de 200 caracteres.";
+        (!cJSON_IsString(name) || auth_text_length(name->valuestring) < 0 ||
+         auth_text_length(name->valuestring) > NAME_MAX_CHARS)) {
+        *why = "Nome do local inválido ou com mais de 200 caracteres.";
         return "place.name";
     }
+    if (cJSON_IsString(name)) {
+        snprintf(b->place_name, sizeof b->place_name, "%s", name->valuestring);
+    }
+    b->city_id = cJSON_IsNumber(city) ? (int64_t)city->valuedouble : 0;
     b->chart.latitude = lat->valuedouble;
     b->chart.longitude = lon->valuedouble;
     b->tz.longitude = lon->valuedouble;
@@ -549,6 +559,57 @@ static const char *parse_birth(const cJSON *root, BirthParsed *b, const char **w
     return NULL;
 }
 
+bool resolve_birth(Api *api, BirthParsed *b, TzResolution *r, ApiResponse *res)
+{
+    b->tz.tz_id = b->tz_id[0] ? b->tz_id : NULL; /* o ponteiro não sobrevive a cópias */
+    if (respond_tz_status(res, tz_resolve(&api->tz, &b->tz, r), "place.tz_id")) {
+        return false;
+    }
+    if (!r->has_result) {
+        cJSON *err;
+        bool gap = r->outcome == TZ_GAP;
+        cJSON *out = error_object(gap ? "time_gap" : "time_ambiguous",
+                                  gap ? "Essa hora não existiu (início do horário de verão). Escolha uma das opções."
+                                      : "Essa hora aconteceu duas vezes (fim do horário de verão). Escolha uma das opções.",
+                                  &err);
+        cJSON_AddItemToObject(err, "time", time_json(&b->tz, r));
+        respond(res, 409, out);
+        return false;
+    }
+    return true;
+}
+
+cJSON *compute_chart_json(Api *api, ChartInput *in, int64_t utc_unix, const char *date_field, ApiResponse *res)
+{
+    /* Fila do cálculo: acima do limite, 503 em vez de enfileirar sem fim. */
+    if (atomic_fetch_add(&api->pending, 1) >= api->max_pending) {
+        atomic_fetch_sub(&api->pending, 1);
+        respond_error(res, 503, "busy", "Servidor ocupado. Tente de novo em instantes.");
+        return NULL;
+    }
+    in->jd_ut = tz_unix_to_jd(utc_unix);
+    ChartResult *chart = malloc(sizeof *chart);
+    char err[ASTRO_ERR_LEN] = "";
+    AstroStatus st = chart ? astro_compute(in, chart, err, sizeof err) : ASTRO_ERR_EPHEMERIS;
+    atomic_fetch_sub(&api->pending, 1);
+    if (st != ASTRO_OK) {
+        free(chart);
+        if (st == ASTRO_ERR_INVALID_INPUT) {
+            respond_field(res, date_field, "Data fora do período suportado (1800–2399).");
+            return NULL;
+        }
+        fprintf(stderr, "api: astro_compute: %s\n", err);
+        respond_error(res, 500, "internal", "Erro interno.");
+        return NULL;
+    }
+    cJSON *out = chart_json(in, chart);
+    free(chart);
+    if (out == NULL) {
+        respond_error(res, 500, "internal", "Erro interno.");
+    }
+    return out;
+}
+
 static void handle_compute(Api *api, const ApiRequest *req, ApiResponse *res)
 {
     if (!is_json(req->content_type)) {
@@ -568,48 +629,17 @@ static void handle_compute(Api *api, const ApiRequest *req, ApiResponse *res)
         respond_field(res, field, why);
         return;
     }
-
     TzResolution r;
-    if (respond_tz_status(res, tz_resolve(&api->tz, &b.tz, &r), "place.tz_id")) {
+    if (!resolve_birth(api, &b, &r, res)) {
         return;
     }
-    if (!r.has_result) {
-        cJSON *err;
-        bool gap = r.outcome == TZ_GAP;
-        cJSON *out = error_object(gap ? "time_gap" : "time_ambiguous",
-                                  gap ? "Essa hora não existiu (início do horário de verão). Escolha uma das opções."
-                                      : "Essa hora aconteceu duas vezes (fim do horário de verão). Escolha uma das opções.",
-                                  &err);
-        cJSON_AddItemToObject(err, "time", time_json(&b.tz, &r));
-        respond(res, 409, out);
-        return;
-    }
-
-    /* Fila do cálculo: acima do limite, 503 em vez de enfileirar sem fim. */
-    if (atomic_fetch_add(&api->pending, 1) >= api->max_pending) {
-        atomic_fetch_sub(&api->pending, 1);
-        respond_error(res, 503, "busy", "Servidor ocupado. Tente de novo em instantes.");
-        return;
-    }
-    b.chart.jd_ut = tz_unix_to_jd(r.result.utc_unix);
-    ChartResult *chart = malloc(sizeof *chart);
-    char err[ASTRO_ERR_LEN] = "";
-    AstroStatus st = chart ? astro_compute(&b.chart, chart, err, sizeof err) : ASTRO_ERR_EPHEMERIS;
-    atomic_fetch_sub(&api->pending, 1);
-    if (st != ASTRO_OK) {
-        free(chart);
-        if (st == ASTRO_ERR_INVALID_INPUT) {
-            respond_field(res, "date", "Data fora do período suportado (1800–2399).");
-            return;
-        }
-        fprintf(stderr, "api: astro_compute: %s\n", err);
-        respond_error(res, 500, "internal", "Erro interno.");
+    cJSON *chart = compute_chart_json(api, &b.chart, r.result.utc_unix, "date", res);
+    if (chart == NULL) {
         return;
     }
     cJSON *out = cJSON_CreateObject();
     cJSON_AddItemToObject(out, "time", time_json(&b.tz, &r));
-    cJSON_AddItemToObject(out, "chart", chart_json(&b.chart, chart));
-    free(chart);
+    cJSON_AddItemToObject(out, "chart", chart);
     respond(res, 200, out);
 }
 
@@ -712,6 +742,11 @@ void api_handle(Api *api, const ApiRequest *req, ApiResponse *res)
     res->body = NULL;
     res->headers[0] = '\0';
     if (strncmp(req->path, "/api/auth/", 10) == 0 && api_auth_route(api, req, res)) {
+        return;
+    }
+    if (strcmp(req->path, "/api/charts/compute") != 0 &&
+        (strncmp(req->path, "/api/charts", 11) == 0 || strncmp(req->path, "/api/notes", 10) == 0) &&
+        api_data_route(api, req, res)) {
         return;
     }
     bool get = strcmp(req->method, "GET") == 0 || strcmp(req->method, "HEAD") == 0;
