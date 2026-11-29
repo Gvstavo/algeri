@@ -1,12 +1,23 @@
 // Roteador da SPA (History API). Links internos são interceptados; o
 // servidor devolve index.html para rotas desconhecidas fora de /api.
+// Padrões com parâmetros: route("/mapas/:id", (outlet, { id }, signal) => …).
+// signal (AbortSignal) é abortado quando o usuário sai da página: respostas
+// assíncronas atrasadas não devem escrever no outlet depois disso.
+import { compile, match } from "./route-match.js";
 
-const routes = new Map();
+const routes = [];
+let fallback = null;
 let outlet = null;
+let current = null;
+const listeners = [];
 
 export function route(path, render) {
-  routes.set(path, render);
+  if (path === "*") return void (fallback = render);
+  routes.push({ ...compile(path), render });
 }
+
+// Chamado a cada troca de página (ex.: marcar o link atual no menu).
+export const onNavigate = (fn) => listeners.push(fn);
 
 export function navigate(path, { replace = false } = {}) {
   if (replace) history.replaceState(null, "", path);
@@ -15,9 +26,12 @@ export function navigate(path, { replace = false } = {}) {
 }
 
 function render() {
-  const page = routes.get(location.pathname) ?? routes.get("*");
+  current?.abort();
+  current = new AbortController();
+  const m = match(routes, location.pathname);
   outlet.replaceChildren();
-  page(outlet);
+  (m ? m.route.render : fallback)(outlet, m ? m.params : {}, current.signal);
+  listeners.forEach((fn) => fn(location.pathname));
   outlet.focus({ preventScroll: true }); // leitores de tela anunciam a nova página
   window.scrollTo(0, 0);
 }
@@ -28,7 +42,7 @@ export function start(container) {
   document.addEventListener("click", (e) => {
     const a = e.target.closest("a[href]");
     if (!a || a.target || a.origin !== location.origin || e.metaKey || e.ctrlKey || e.shiftKey) return;
-    if (a.pathname.startsWith("/api/") || a.hasAttribute("download") || !routes.has(a.pathname)) return;
+    if (a.pathname.startsWith("/api/") || a.hasAttribute("download") || !match(routes, a.pathname)) return;
     e.preventDefault();
     navigate(a.pathname + a.search);
   });

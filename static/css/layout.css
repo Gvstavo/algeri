@@ -11,8 +11,8 @@
 .site-head nav { display: flex; gap: var(--space-4); flex: 1; }
 main { padding: var(--space-6); max-width: 1280px; margin: 0 auto; outline: none; }
 
-button, input, select { font: inherit; color: inherit; }
-input, select {
+button, input, select, textarea { font: inherit; color: inherit; }
+input, select, textarea {
   background: var(--color-surface); border: var(--stroke-thin) solid var(--color-border);
   border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); width: 100%;
 }
@@ -54,8 +54,64 @@ table.data td.own { background: color-mix(in srgb, var(--color-accent) 18%, tran
 .neg-score { color: var(--color-fire); font-weight: 600; }
 .retro { text-decoration: none; color: var(--color-text-muted); }
 .prose { max-width: 42rem; }
-@media print { .site-head nav, #theme-toggle, .skip { display: none; } }
 main:focus, main:focus-visible { outline: none; }
 dignity-table, aspect-table, points-table, stars-table { display: block; overflow-x: auto; }
 .fixture-banner { margin: 0; padding: var(--space-2) var(--space-6); background: var(--color-accent); color: var(--color-bg); font-weight: 600; }
 .fixture-banner a { color: inherit; }
+
+/* Menu: página atual marcada também sem cor (sublinhado + peso). */
+.site-head nav { align-items: center; flex-wrap: wrap; }
+.site-head nav a { text-decoration: none; padding: var(--space-1) 0; border-bottom: 2px solid transparent; }
+.site-head nav a[aria-current="page"] { border-bottom-color: var(--color-accent); font-weight: 600; }
+.site-head nav a:hover { border-bottom-color: var(--color-border); }
+
+/* Botões e links com cara de botão. */
+a.button { display: inline-block; text-decoration: none; border-radius: var(--radius-sm); padding: var(--space-2) var(--space-4);
+  border: var(--stroke-thin) solid var(--color-border); background: var(--color-surface-raised); color: var(--color-text); }
+a.button.primary { background: var(--color-accent); color: var(--color-bg); border-color: var(--color-accent); font-weight: 600; }
+button.danger, button.ghost.danger { color: var(--color-danger); border-color: var(--color-danger); background: transparent; }
+button:disabled { opacity: 0.6; cursor: progress; }
+.actions { display: flex; gap: var(--space-3); flex-wrap: wrap; align-items: center; margin: var(--space-4) 0; }
+.actions button.primary { margin-top: 0; }
+.inline { display: flex; gap: var(--space-2); align-items: stretch; }
+.inline input { flex: 1; }
+textarea { resize: vertical; min-height: 8rem; line-height: var(--leading-normal); }
+
+.auth-form { max-width: 26rem; }
+.page-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
+table.data.list td a { font-weight: 500; }
+.save-chart { max-width: 32rem; margin-top: var(--space-8); }
+
+.tabs { display: flex; gap: var(--space-4); margin-bottom: var(--space-4); }
+.tabs a { text-decoration: none; padding-bottom: var(--space-1); border-bottom: 2px solid transparent; }
+.tabs a[aria-current="page"] { border-bottom-color: var(--color-accent); font-weight: 600; }
+
+.notes-panel { max-width: 48rem; margin-top: var(--space-8); }
+.note-editor { margin-bottom: var(--space-6); }
+.notes { display: grid; gap: var(--space-4); }
+.note { border: var(--stroke-thin) solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-4);
+  background: var(--color-surface); }
+.note h3 { margin: 0; }
+.note header p { margin: var(--space-1) 0 0; }
+.note .actions { margin-bottom: 0; }
+.note-body { overflow-wrap: anywhere; }
+.note-body img { max-width: 100%; }
+.note-body pre { overflow-x: auto; background: var(--color-surface-raised); padding: var(--space-3); border-radius: var(--radius-sm); }
+
+.account-section { max-width: 40rem; padding-bottom: var(--space-6); border-bottom: var(--stroke-thin) solid var(--color-border); }
+.account-section:last-child { border-bottom: 0; }
+
+/* Impressão: só o conteúdo (roda e tabelas), sem menus nem formulários; o
+   tema pergaminho entra pelas variáveis em themes/parchment.css. */
+@media print {
+  .site-head nav, #theme-toggle, .skip, .fixture-banner, .no-print, form { display: none !important; }
+  .site-head { border-bottom: 0; padding: 0 0 var(--space-2); }
+  main { padding: 0; max-width: none; }
+  body { font-size: 10pt; }
+  a { color: inherit; text-decoration: none; }
+  .chart-grid { grid-template-columns: 1fr; }
+  astro-wheel { display: block; max-width: 16cm; margin: 0 auto; break-inside: avoid; }
+  table.data, .note { break-inside: avoid; }
+  .tables.two { grid-template-columns: 1fr 1fr; }
+  h1, h2, h3, caption { break-after: avoid; }
+}
