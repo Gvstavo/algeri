@@ -1,0 +1,4 @@
+BR.27	São Paulo	Sao Paulo	3448433
+BR.04	Amazonas	Amazonas	3665361
+BR.30	Pernambuco	Pernambuco	3392268
+GB.ENG	England	England	6269131
