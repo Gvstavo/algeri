@@ -189,4 +189,12 @@ if(BUILD_TESTING)
   add_dependencies(test_time zoneinfo)
   algedi_project_target(test_time)
   add_test(NAME test_time COMMAND test_time)
+
+  # Testes do front-end (node:test, sem dependências); só se houver Node.
+  find_program(ALGEDI_NODE node)
+  if(ALGEDI_NODE)
+    add_test(NAME test_web COMMAND ${ALGEDI_NODE} --test ${CMAKE_SOURCE_DIR}/tests/web/geometry.test.mjs)
+  else()
+    message(STATUS "Node não encontrado: testes de tests/web/ desligados")
+  endif()
 endif()

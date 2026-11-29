@@ -52,6 +52,16 @@ export function glyphFor(apiId) {
   return LOOKUP.get(apiId) ?? null;
 }
 
+// Signo e texto "grau°minuto′" no signo, arredondando a longitude inteira
+// ao minuto (29°59,7′ de Virgem vira 0°00′ de Libra, nunca "30°00′").
+export function formatLon(longitude) {
+  const t = Math.round((((longitude % 360) + 360) % 360) * 60) % 21600;
+  const sign = SIGNS[Math.floor(t / 1800)];
+  const deg = Math.floor(t / 60) % 30;
+  const min = t % 60;
+  return { sign, text: `${deg}°${String(min).padStart(2, "0")}′` };
+}
+
 export function signAt(longitude) {
   const i = Math.floor((((longitude % 360) + 360) % 360) / 30);
   return SIGNS[i];

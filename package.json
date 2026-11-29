@@ -1,0 +1,5 @@
+{
+  "//": "Só para o Node tratar os .js como ES modules nos testes de tests/web/. Sem dependências nem npm.",
+  "private": true,
+  "type": "module"
+}
