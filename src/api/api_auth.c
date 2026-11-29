@@ -508,23 +508,312 @@ static void handle_me(Api *api, sqlite3 *db, const ApiRequest *req, ApiResponse 
     respond(res, 200, me_json(&u, s.csrf_token));
 }
 
+/* --- /api/account ------------------------------------------------------------ */
+
+/* Confere a senha da conta da sessão com o limitador do login (a mesma
+   chave). true: senha certa; senão já respondeu (400, 429 ou 503). */
+static bool check_password(Api *api, sqlite3 *db, const User *u, const char *password, const char *field,
+                           ApiResponse *res)
+{
+    unsigned char key[32];
+    int64_t now = (int64_t)time(NULL), retry = 0;
+    auth_attempt_key(api->attempt_key, "login", u->email, key);
+    Reserve rv = reserve_attempt(db, key, now, api->login_window_sec, login_lock, api, &retry);
+    if (rv != RESERVE_OK) {
+        if (rv == RESERVE_LOCKED) {
+            respond_retry(res, retry);
+        } else {
+            respond_error(res, 500, "internal", "Erro interno.");
+        }
+        return false;
+    }
+    if (!hashing_enter(api, res)) {
+        return false;
+    }
+    bool ok = password != NULL && strlen(password) <= AUTH_PASSWORD_MAX * 4 &&
+              auth_verify_password(u->password_hash, password);
+    hashing_leave(api);
+    if (!ok) {
+        respond_field(res, field, "Senha incorreta.");
+        return false;
+    }
+    if (attempt_clear(db, key) != REPO_OK) {
+        fprintf(stderr, "api: falha ao limpar login_attempts\n");
+    }
+    return true;
+}
+
+/* Sessão + usuário + corpo JSON, para as rotas de conta com corpo. */
+static cJSON *account_body(Api *api, sqlite3 *db, const ApiRequest *req, ApiResponse *res, Session *s, User *u)
+{
+    if (!api_require_session(api, db, req, res, s)) {
+        return NULL;
+    }
+    RepoStatus rs = user_find_by_id(db, s->user_id, u);
+    if (rs != REPO_OK) {
+        respond_error(res, rs == REPO_ERR_DB ? 500 : 401, rs == REPO_ERR_DB ? "internal" : "unauthenticated",
+                      rs == REPO_ERR_DB ? "Erro interno." : "Entre na sua conta.");
+        return NULL;
+    }
+    if (!is_json(req->content_type)) {
+        respond_error(res, 415, "unsupported_media_type", "Envie Content-Type: application/json.");
+        return NULL;
+    }
+    cJSON *root = cJSON_ParseWithLength(req->body ? req->body : "", req->body_len);
+    if (!cJSON_IsObject(root)) {
+        cJSON_Delete(root);
+        respond_error(res, 400, "invalid_json", "JSON inválido.");
+        return NULL;
+    }
+    return root;
+}
+
+static void handle_password(Api *api, sqlite3 *db, const ApiRequest *req, ApiResponse *res)
+{
+    Session s;
+    User u;
+    cJSON *root = account_body(api, db, req, res, &s, &u);
+    if (root == NULL) {
+        return;
+    }
+    const char *current = string_field(root, "current_password");
+    const char *next = string_field(root, "new_password");
+    long nlen = next ? auth_text_length(next) : -1;
+    if (nlen < AUTH_PASSWORD_MIN || nlen > AUTH_PASSWORD_MAX) {
+        cJSON_Delete(root);
+        respond_field(res, "new_password", "A senha precisa ter de 10 a 256 caracteres.");
+        return;
+    }
+    if (!check_password(api, db, &u, current, "current_password", res)) {
+        cJSON_Delete(root);
+        return;
+    }
+    char hash[AUTH_HASH_MAX];
+    bool hashed = hashing_enter(api, res);
+    if (!hashed) {
+        cJSON_Delete(root);
+        return;
+    }
+    hashed = auth_hash_password(&api->params, next, hash);
+    hashing_leave(api);
+    cJSON_Delete(root);
+    /* Nova senha, todas as sessões encerradas e uma sessão nova para esta. */
+    char csrf[AUTH_TOKEN_TEXT];
+    bool ok = hashed && db_begin(db) && user_set_password_hash(db, u.id, hash) == REPO_OK &&
+              session_delete_user(db, u.id) == REPO_OK && start_session(api, db, &u, res, csrf) && db_commit(db);
+    sodium_memzero(hash, sizeof hash);
+    if (!ok) {
+        db_rollback(db);
+        res->headers[0] = '\0';
+        respond_error(res, 500, "internal", "Erro interno.");
+        return;
+    }
+    respond_empty(res, 204);
+}
+
+static const char *const part_names[] = {"eros", "necessity", "courage", "victory", "nemesis"};
+static const char *const planet_names[] = {"sun", "moon", "mercury", "venus", "mars", "jupiter", "saturn"};
+
+static cJSON *settings_json(const Settings *st)
+{
+    cJSON *j = cJSON_CreateObject();
+    cJSON_AddStringToObject(j, "theme", st->theme);
+    cJSON_AddStringToObject(j, "node_type", st->node_type);
+    cJSON *parts = cJSON_Parse(st->default_parts_json);
+    cJSON_AddItemToObject(j, "default_parts", parts ? parts : cJSON_CreateArray());
+    cJSON *moi = st->moieties_json[0] ? cJSON_Parse(st->moieties_json) : NULL;
+    cJSON_AddItemToObject(j, "moieties", moi ? moi : cJSON_CreateNull());
+    return j;
+}
+
+/* Valida o Settings do corpo; devolve o campo inválido ou NULL. */
+static const char *parse_settings(const cJSON *root, Settings *out)
+{
+    memset(out, 0, sizeof *out);
+    const char *theme = string_field(root, "theme");
+    const char *node = string_field(root, "node_type");
+    if (theme == NULL || (strcmp(theme, "night") != 0 && strcmp(theme, "parchment") != 0)) {
+        return "theme";
+    }
+    if (node == NULL || (strcmp(node, "true") != 0 && strcmp(node, "mean") != 0)) {
+        return "node_type";
+    }
+    snprintf(out->theme, sizeof out->theme, "%s", theme);
+    snprintf(out->node_type, sizeof out->node_type, "%s", node);
+    const cJSON *parts = cJSON_GetObjectItemCaseSensitive(root, "default_parts");
+    if (!cJSON_IsArray(parts) || cJSON_GetArraySize(parts) > 5) {
+        return "default_parts";
+    }
+    cJSON *clean = cJSON_CreateArray();
+    const cJSON *p;
+    cJSON_ArrayForEach(p, parts)
+    {
+        bool known = false;
+        for (size_t i = 0; cJSON_IsString(p) && i < sizeof part_names / sizeof part_names[0]; i++) {
+            known = known || strcmp(p->valuestring, part_names[i]) == 0;
+        }
+        if (!known) {
+            cJSON_Delete(clean);
+            return "default_parts";
+        }
+        cJSON_AddItemToArray(clean, cJSON_CreateString(p->valuestring));
+    }
+    char *txt = cJSON_PrintUnformatted(clean);
+    cJSON_Delete(clean);
+    snprintf(out->default_parts_json, sizeof out->default_parts_json, "%s", txt ? txt : "[]");
+    cJSON_free(txt);
+    const cJSON *moi = cJSON_GetObjectItemCaseSensitive(root, "moieties");
+    if (moi && !cJSON_IsNull(moi)) {
+        if (!cJSON_IsObject(moi) || cJSON_GetArraySize(moi) != 7) {
+            return "moieties";
+        }
+        cJSON *m = cJSON_CreateObject();
+        for (size_t i = 0; i < 7; i++) {
+            const cJSON *v = cJSON_GetObjectItemCaseSensitive(moi, planet_names[i]);
+            if (!cJSON_IsNumber(v) || !(v->valuedouble > 0 && v->valuedouble <= 15)) {
+                cJSON_Delete(m);
+                return "moieties";
+            }
+            cJSON_AddNumberToObject(m, planet_names[i], v->valuedouble);
+        }
+        txt = cJSON_PrintUnformatted(m);
+        cJSON_Delete(m);
+        snprintf(out->moieties_json, sizeof out->moieties_json, "%s", txt ? txt : "");
+        cJSON_free(txt);
+    }
+    return NULL;
+}
+
+static void handle_settings_get(Api *api, sqlite3 *db, const ApiRequest *req, ApiResponse *res)
+{
+    Session s;
+    Settings st;
+    if (!api_require_session(api, db, req, res, &s)) {
+        return;
+    }
+    RepoStatus rs = settings_get(db, s.user_id, &st);
+    if (rs == REPO_NOT_FOUND) { /* conta antiga sem linha: o padrão */
+        st = (Settings){.theme = "night", .node_type = "true", .default_parts_json = "[]"};
+        rs = REPO_OK;
+    }
+    if (rs != REPO_OK) {
+        respond_error(res, 500, "internal", "Erro interno.");
+        return;
+    }
+    respond(res, 200, settings_json(&st));
+}
+
+static void handle_settings_put(Api *api, sqlite3 *db, const ApiRequest *req, ApiResponse *res)
+{
+    Session s;
+    User u;
+    cJSON *root = account_body(api, db, req, res, &s, &u);
+    if (root == NULL) {
+        return;
+    }
+    Settings st;
+    const char *bad = parse_settings(root, &st);
+    cJSON_Delete(root);
+    if (bad) {
+        respond_field(res, bad, "Valor inválido.");
+        return;
+    }
+    if (settings_put(db, s.user_id, &st) != REPO_OK) {
+        respond_error(res, 500, "internal", "Erro interno.");
+        return;
+    }
+    respond(res, 200, settings_json(&st));
+}
+
+static void handle_export(Api *api, sqlite3 *db, const ApiRequest *req, ApiResponse *res)
+{
+    Session s;
+    User u;
+    Settings st;
+    if (!api_require_session(api, db, req, res, &s)) {
+        return;
+    }
+    /* Leitura consistente: tudo dentro de uma transação. */
+    if (sqlite3_exec(db, "BEGIN", NULL, NULL, NULL) != SQLITE_OK) {
+        respond_error(res, 500, "internal", "Erro interno.");
+        return;
+    }
+    RepoStatus rs = user_find_by_id(db, s.user_id, &u);
+    RepoStatus rss = rs == REPO_OK ? settings_get(db, s.user_id, &st) : rs;
+    if (rss == REPO_NOT_FOUND && rs == REPO_OK) {
+        st = (Settings){.theme = "night", .node_type = "true", .default_parts_json = "[]"};
+        rss = REPO_OK;
+    }
+    cJSON *charts = rss == REPO_OK ? export_charts_json(db, s.user_id) : NULL;
+    cJSON *notes = charts ? export_notes_json(db, s.user_id) : NULL;
+    db_rollback(db); /* só leitura */
+    if (notes == NULL) {
+        cJSON_Delete(charts);
+        respond_error(res, 500, "internal", "Erro interno.");
+        return;
+    }
+    cJSON *out = cJSON_CreateObject();
+    cJSON *acc = cJSON_AddObjectToObject(out, "account");
+    cJSON_AddStringToObject(acc, "email", u.email);
+    cJSON_AddStringToObject(acc, "display_name", u.display_name);
+    cJSON_AddStringToObject(acc, "created_at", u.created_at);
+    cJSON_AddItemToObject(out, "settings", settings_json(&st));
+    cJSON_AddItemToObject(out, "charts", charts);
+    cJSON_AddItemToObject(out, "notes", notes);
+    snprintf(res->headers, sizeof res->headers,
+             "Content-Disposition: attachment; filename=\"algedi-dados.json\"\r\n");
+    respond(res, 200, out);
+}
+
+static void handle_delete_account(Api *api, sqlite3 *db, const ApiRequest *req, ApiResponse *res)
+{
+    Session s;
+    User u;
+    cJSON *root = account_body(api, db, req, res, &s, &u);
+    if (root == NULL) {
+        return;
+    }
+    bool ok = check_password(api, db, &u, string_field(root, "password"), "password", res);
+    cJSON_Delete(root);
+    if (!ok) {
+        return;
+    }
+    /* A conta e tudo dela (cascata), mais as linhas do limitador do e-mail. */
+    unsigned char klogin[32], kreg[32];
+    auth_attempt_key(api->attempt_key, "login", u.email, klogin);
+    auth_attempt_key(api->attempt_key, "register", u.email, kreg);
+    bool done = db_begin(db) && user_delete(db, u.id) == REPO_OK && attempt_clear(db, klogin) == REPO_OK &&
+                attempt_clear(db, kreg) == REPO_OK && db_commit(db);
+    if (!done) {
+        db_rollback(db);
+        respond_error(res, 500, "internal", "Erro interno.");
+        return;
+    }
+    set_session_cookie(api, res, "", 0);
+    respond_empty(res, 204);
+}
+
 bool api_auth_route(Api *api, const ApiRequest *req, ApiResponse *res)
 {
     typedef void (*Handler)(Api *, sqlite3 *, const ApiRequest *, ApiResponse *);
     static const struct {
         const char *path;
-        bool post;
+        const char *method; /* "GET" também atende HEAD */
         Handler fn;
     } routes[] = {
-        {"/api/auth/register", true, handle_register},
-        {"/api/auth/login", true, handle_login},
-        {"/api/auth/logout", true, handle_logout},
-        {"/api/auth/me", false, handle_me},
+        {"/api/auth/register", "POST", handle_register},
+        {"/api/auth/login", "POST", handle_login},
+        {"/api/auth/logout", "POST", handle_logout},
+        {"/api/auth/me", "GET", handle_me},
+        {"/api/account/password", "PUT", handle_password},
+        {"/api/account/settings", "GET", handle_settings_get},
+        {"/api/account/settings", "PUT", handle_settings_put},
+        {"/api/account/export", "GET", handle_export},
+        {"/api/account", "DELETE", handle_delete_account},
     };
-    bool post = strcmp(req->method, "POST") == 0;
-    bool get = strcmp(req->method, "GET") == 0 || strcmp(req->method, "HEAD") == 0;
+    const char *m = strcmp(req->method, "HEAD") == 0 ? "GET" : req->method;
     for (size_t i = 0; i < sizeof routes / sizeof routes[0]; i++) {
-        if (strcmp(req->path, routes[i].path) == 0 && (routes[i].post ? post : get)) {
+        if (strcmp(req->path, routes[i].path) == 0 && strcmp(m, routes[i].method) == 0) {
             sqlite3 *db = take_data(api, res);
             if (db != NULL) {
                 routes[i].fn(api, db, req, res);

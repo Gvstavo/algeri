@@ -741,7 +741,8 @@ void api_handle(Api *api, const ApiRequest *req, ApiResponse *res)
     res->status = 500;
     res->body = NULL;
     res->headers[0] = '\0';
-    if (strncmp(req->path, "/api/auth/", 10) == 0 && api_auth_route(api, req, res)) {
+    if ((strncmp(req->path, "/api/auth/", 10) == 0 || strncmp(req->path, "/api/account", 12) == 0) &&
+        api_auth_route(api, req, res)) {
         return;
     }
     if (strcmp(req->path, "/api/charts/compute") != 0 &&

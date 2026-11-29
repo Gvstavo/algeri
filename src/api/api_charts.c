@@ -717,3 +717,48 @@ bool api_data_route(Api *api, const ApiRequest *req, ApiResponse *res)
     db_pool_give(api->data, db);
     return true;
 }
+
+/* --- exportação --------------------------------------------------------------- */
+
+static bool export_chart_item(void *ctx, const ChartRecord *rec)
+{
+    cJSON *j = cJSON_CreateObject();
+    cJSON_AddStringToObject(j, "id", rec->public_id);
+    cJSON_AddStringToObject(j, "name", rec->name);
+    cJSON_AddItemToObject(j, "birth", birth_json(rec));
+    cJSON *st = cJSON_AddObjectToObject(j, "saved_time");
+    cJSON_AddNumberToObject(st, "utc_offset_sec", rec->utc_offset_sec);
+    cJSON_AddStringToObject(st, "offset_source", rec->offset_source);
+    cJSON_AddBoolToObject(st, "is_dst", rec->is_dst);
+    cJSON_AddStringToObject(st, "tzdata_version", rec->tzdata_version);
+    cJSON_AddStringToObject(j, "created_at", rec->created_at);
+    cJSON_AddStringToObject(j, "updated_at", rec->updated_at);
+    cJSON_AddItemToArray(ctx, j);
+    return true;
+}
+
+static bool export_note_item(void *ctx, const NoteRecord *rec)
+{
+    cJSON_AddItemToArray(ctx, note_json(rec));
+    return true;
+}
+
+cJSON *export_charts_json(sqlite3 *db, int64_t user_id)
+{
+    cJSON *arr = cJSON_CreateArray();
+    if (chart_list(db, user_id, NULL, NULL, CHART_QUOTA * 2, export_chart_item, arr) != REPO_OK) {
+        cJSON_Delete(arr);
+        return NULL;
+    }
+    return arr;
+}
+
+cJSON *export_notes_json(sqlite3 *db, int64_t user_id)
+{
+    cJSON *arr = cJSON_CreateArray();
+    if (note_list(db, user_id, NOTES_ALL, NULL, NULL, NOTE_QUOTA * 2, export_note_item, arr) != REPO_OK) {
+        cJSON_Delete(arr);
+        return NULL;
+    }
+    return arr;
+}

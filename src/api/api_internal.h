@@ -77,6 +77,10 @@ bool resolve_birth(Api *api, BirthParsed *b, TzResolution *r, ApiResponse *res);
 cJSON *compute_chart_json(Api *api, ChartInput *in, int64_t utc_unix, const char *date_field,
                           ApiResponse *res);
 
+/* Exportação (LGPD): mapas com a entrada e notas do usuário, em arrays. */
+cJSON *export_charts_json(sqlite3 *db, int64_t user_id);
+cJSON *export_notes_json(sqlite3 *db, int64_t user_id);
+
 /* Rotas de /api/charts e /api/notes (api_charts.c). */
 bool api_data_route(Api *api, const ApiRequest *req, ApiResponse *res);
 
