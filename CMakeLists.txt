@@ -88,9 +88,21 @@ target_compile_definitions(astro_cli PRIVATE
   ALGEDI_DEFAULT_EPHE_DIR="${CMAKE_SOURCE_DIR}/ephe")
 algedi_project_target(astro_cli)
 
+# Configuração (.ini) e servidor HTTP. O CivetWeb só é visível em src/http/
+# (PRIVATE): nenhum tipo dele sai dessa pasta (decisão 0001).
+add_library(app_config STATIC src/app/config.c)
+target_include_directories(app_config PUBLIC src/app)
+target_link_libraries(app_config PRIVATE inih)
+algedi_project_target(app_config)
+
+add_library(http_server STATIC src/http/http_server.c)
+target_include_directories(http_server PUBLIC src/http)
+target_link_libraries(http_server PRIVATE civetweb)
+algedi_project_target(http_server)
+
 add_executable(astro_server src/main.c)
 target_link_libraries(astro_server PRIVATE
-  astro_core sqlite3 cjson civetweb inih PkgConfig::SODIUM)
+  app_config http_server)
 algedi_project_target(astro_server)
 
 # Importação do GeoNames (biblioteca, para ser testada) e o executável.
@@ -189,6 +201,14 @@ if(BUILD_TESTING)
   add_dependencies(test_time zoneinfo)
   algedi_project_target(test_time)
   add_test(NAME test_time COMMAND test_time)
+
+  add_executable(test_server tests/unit/test_server.c)
+  target_link_libraries(test_server PRIVATE app_config http_server unity)
+  target_compile_definitions(test_server PRIVATE
+    ALGEDI_TEST_ROOT="${CMAKE_SOURCE_DIR}"
+    ALGEDI_TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
+  algedi_project_target(test_server)
+  add_test(NAME test_server COMMAND test_server)
 
   # Testes do front-end (node:test, sem dependências); só se houver Node.
   find_program(ALGEDI_NODE node)
