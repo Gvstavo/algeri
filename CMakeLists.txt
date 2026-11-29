@@ -110,12 +110,12 @@ algedi_project_target(http_server)
 # Rotas JSON (src/api/): não conhecem o CivetWeb.
 add_library(api STATIC src/api/api.c)
 target_include_directories(api PUBLIC src/api)
-target_link_libraries(api PUBLIC chart_json time_tz geo_repo astro_core cjson)
+target_link_libraries(api PUBLIC chart_json time_tz geo_repo db astro_core cjson)
 algedi_project_target(api)
 
 add_executable(astro_server src/main.c)
 target_link_libraries(astro_server PRIVATE
-  app_config http_server api)
+  app_config http_server api db PkgConfig::SODIUM)
 algedi_project_target(astro_server)
 
 # Importação do GeoNames (biblioteca, para ser testada) e o executável.
@@ -130,6 +130,21 @@ target_link_libraries(import_geonames PRIVATE geonames_import)
 algedi_project_target(import_geonames)
 
 # Repositórios: todo SQL do servidor mora em src/db/repos/.
+# data.db: conexões, migrações embutidas e pool (decisão 0012).
+file(GLOB ALGEDI_MIGRATIONS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/db/migrations/*.sql")
+set(ALGEDI_MIGRATIONS_INC "${CMAKE_CURRENT_BINARY_DIR}/generated/db_migrations.inc")
+add_custom_command(
+  OUTPUT "${ALGEDI_MIGRATIONS_INC}"
+  COMMAND ${CMAKE_COMMAND} -DOUT=${ALGEDI_MIGRATIONS_INC}
+          -DSRC_DIR=${CMAKE_SOURCE_DIR}/src/db/migrations
+          -P ${CMAKE_SOURCE_DIR}/cmake/embed_migrations.cmake
+  DEPENDS ${ALGEDI_MIGRATIONS} ${CMAKE_SOURCE_DIR}/cmake/embed_migrations.cmake
+  COMMENT "Embutindo as migrações SQL")
+add_library(db STATIC src/db/db.c "${ALGEDI_MIGRATIONS_INC}")
+target_include_directories(db PUBLIC src/db PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+target_link_libraries(db PUBLIC sqlite3 PRIVATE PkgConfig::SODIUM)
+algedi_project_target(db)
+
 add_library(geo_repo STATIC src/db/repos/geo_repo.c)
 target_include_directories(geo_repo PUBLIC src/db/repos)
 target_link_libraries(geo_repo PUBLIC sqlite3)
@@ -222,6 +237,12 @@ if(BUILD_TESTING)
     ALGEDI_TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
   algedi_project_target(test_server)
   add_test(NAME test_server COMMAND test_server)
+
+  add_executable(test_db tests/unit/test_db.c)
+  target_link_libraries(test_db PRIVATE db unity PkgConfig::SODIUM)
+  target_compile_definitions(test_db PRIVATE ALGEDI_TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
+  algedi_project_target(test_db)
+  add_test(NAME test_db COMMAND test_db)
 
   add_executable(test_api tests/unit/test_api.c)
   target_link_libraries(test_api PRIVATE api geonames_import unity)

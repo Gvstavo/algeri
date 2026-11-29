@@ -8,24 +8,18 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <threads.h>
 #include <time.h>
 
 #include "astro_core.h"
 #include "cJSON.h"
 #include "chart_json.h"
+#include "db.h"
 #include "geo_repo.h"
 #include "tz_resolve.h"
 
 #define FIELD_MAX 64
 #define NAME_MAX_CHARS 200
 #define QUERY_VALUE_MAX 256
-#define POOL_MAX 64
-
-typedef struct {
-    sqlite3 *db;
-    bool in_use;
-} PoolSlot;
 
 struct Api {
     TzContext tz;
@@ -34,9 +28,7 @@ struct Api {
     char geo_import_date[16];
     int max_pending;
     atomic_int pending;
-    mtx_t pool_lock;
-    int pool_size;
-    PoolSlot pool[POOL_MAX];
+    DbPool *geo; /* conexões só leitura; um slot por thread do servidor */
 };
 
 /* --- respostas -------------------------------------------------------- */
@@ -83,44 +75,6 @@ void api_response_free(ApiResponse *res)
         free(res->body);
         res->body = NULL;
     }
-}
-
-/* --- pool de conexões do geo.db (SQLITE_THREADSAFE=2: uma por thread) ---
-   Há um slot por thread do servidor, então nunca falta slot: NULL só quando
-   o geo.db não abre. */
-
-static sqlite3 *pool_take(Api *api)
-{
-    sqlite3 *db = NULL;
-    mtx_lock(&api->pool_lock);
-    for (int i = 0; i < api->pool_size; i++) {
-        if (!api->pool[i].in_use) {
-            if (api->pool[i].db == NULL) {
-                api->pool[i].db = geo_repo_open(api->geo_db);
-                if (api->pool[i].db == NULL) {
-                    fprintf(stderr, "api: falha ao abrir o geo.db\n");
-                }
-            }
-            if (api->pool[i].db != NULL) {
-                api->pool[i].in_use = true;
-                db = api->pool[i].db;
-            }
-            break;
-        }
-    }
-    mtx_unlock(&api->pool_lock);
-    return db;
-}
-
-static void pool_give(Api *api, sqlite3 *db)
-{
-    mtx_lock(&api->pool_lock);
-    for (int i = 0; i < api->pool_size; i++) {
-        if (api->pool[i].db == db) {
-            api->pool[i].in_use = false;
-        }
-    }
-    mtx_unlock(&api->pool_lock);
 }
 
 /* --- leitura de valores ---------------------------------------------- */
@@ -677,15 +631,19 @@ static void handle_geo_search(Api *api, const ApiRequest *req, ApiResponse *res)
         respond_field(res, "limit", "Limite inválido (1–50).");
         return;
     }
-    sqlite3 *db = pool_take(api);
-    if (db == NULL) {
+    sqlite3 *db;
+    DbPoolStatus ps = db_pool_take(api->geo, &db);
+    if (ps != DB_POOL_OK) {
+        if (ps == DB_POOL_OPEN_FAILED) {
+            fprintf(stderr, "api: falha ao abrir o geo.db\n");
+        }
         respond_error(res, 500, "internal", "Erro interno.");
         return;
     }
     GeoCity *cities = calloc((size_t)limit, sizeof *cities);
     int count = 0;
     GeoStatus st = cities ? geo_search(db, q, (int)limit, cities, &count) : GEO_ERR_DB;
-    pool_give(api, db);
+    db_pool_give(api->geo, db);
     if (st != GEO_OK) {
         free(cities);
         if (st == GEO_ERR_INVALID_QUERY) {
@@ -780,35 +738,34 @@ void api_handle(Api *api, const ApiRequest *req, ApiResponse *res)
 Api *api_create(const ApiOptions *o, char *err, size_t err_len)
 {
     if (o == NULL || o->zoneinfo_dir == NULL || o->geo_db == NULL ||
-        strlen(o->geo_db) >= TZ_DIR_MAX || o->geo_connections < 1 || o->geo_connections > POOL_MAX) {
+        strlen(o->geo_db) >= TZ_DIR_MAX || o->geo_connections < 1 || o->geo_connections > DB_POOL_MAX) {
         snprintf(err, err_len, "api: opções inválidas");
         return NULL;
     }
     Api *api = calloc(1, sizeof *api);
-    if (api == NULL || mtx_init(&api->pool_lock, mtx_plain) != thrd_success) {
-        free(api);
+    if (api == NULL) {
         snprintf(err, err_len, "api: sem memória");
         return NULL;
     }
     if (tz_context_init(&api->tz, o->zoneinfo_dir, err, err_len) != TZ_OK) {
-        mtx_destroy(&api->pool_lock);
         free(api);
         return NULL;
     }
     snprintf(api->geo_db, sizeof api->geo_db, "%s", o->geo_db);
     snprintf(api->source_url, sizeof api->source_url, "%s", o->source_url ? o->source_url : "");
-    api->max_pending = o->max_pending_compute > 0 ? o->max_pending_compute : 16;
-    api->pool_size = o->geo_connections;
+    api->max_pending = o->max_pending_compute > 0 ? o->max_pending_compute : 6;
+    api->geo = db_pool_create(api->geo_db, o->geo_connections, geo_repo_open, geo_repo_close);
     /* Confere o geo.db na partida (existência e versão do esquema). */
-    api->pool[0].db = geo_repo_open(api->geo_db);
-    if (api->pool[0].db == NULL) {
+    sqlite3 *db = NULL;
+    if (api->geo == NULL || db_pool_take(api->geo, &db) != DB_POOL_OK) {
         snprintf(err, err_len,
                  "api: geo.db ausente ou de outra versão em %.200s (gere com o import_geonames)",
                  api->geo_db);
         api_destroy(api);
         return NULL;
     }
-    geo_repo_import_date(api->pool[0].db, api->geo_import_date, sizeof api->geo_import_date);
+    geo_repo_import_date(db, api->geo_import_date, sizeof api->geo_import_date);
+    db_pool_give(api->geo, db);
     return api;
 }
 
@@ -817,9 +774,6 @@ void api_destroy(Api *api)
     if (api == NULL) {
         return;
     }
-    for (int i = 0; i < api->pool_size; i++) {
-        geo_repo_close(api->pool[i].db);
-    }
-    mtx_destroy(&api->pool_lock);
+    db_pool_destroy(api->geo);
     free(api);
 }
