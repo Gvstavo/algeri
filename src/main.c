@@ -12,10 +12,14 @@
 #include <stdlib.h>
 #include <string.h>
 #include <pthread.h>
+#include <sys/stat.h>
+
+#include <sodium.h>
 
 #include "api.h"
 #include "astro_core.h"
 #include "config.h"
+#include "db.h"
 #include "http_server.h"
 
 /* Liga o servidor HTTP (que não conhece a api) às rotas da api. */
@@ -80,6 +84,22 @@ int main(int argc, char **argv)
     sigaddset(&stop_signals, SIGTERM);
     pthread_sigmask(SIG_BLOCK, &stop_signals, NULL);
     signal(SIGPIPE, SIG_IGN);
+
+    if (sodium_init() < 0) {
+        fprintf(stderr, "astro_server: libsodium não inicializou\n");
+        return 1;
+    }
+    /* Arquivos criados pelo servidor (data.db, -wal, -shm) só para o dono:
+       guardam e-mails, hashes e dados de nascimento. */
+    umask(077);
+    /* data.db: cria ou migra na partida, antes de aceitar conexões. */
+    sqlite3 *data = db_open(cfg.data_db, err, sizeof err);
+    if (data == NULL || !db_migrate(data, err, sizeof err)) {
+        fprintf(stderr, "astro_server: data.db: %s\n", err);
+        db_close(data);
+        return 1;
+    }
+    db_close(data);
 
     char astro_err[ASTRO_ERR_LEN] = "";
     if (astro_init(cfg.ephe, astro_err, sizeof astro_err) != ASTRO_OK) {
