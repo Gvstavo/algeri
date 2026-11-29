@@ -9,6 +9,7 @@
 
 #include "api.h"
 #include "auth.h"
+#include "astro_core.h"
 #include "auth_repo.h"
 #include "cJSON.h"
 #include "db.h"
@@ -45,6 +46,39 @@ void respond_error(ApiResponse *res, int status, const char *code, const char *m
 void respond_field(ApiResponse *res, const char *field, const char *message);
 void respond_empty(ApiResponse *res, int status);
 bool is_json(const char *content_type);
+
+/* BirthInput lido (docs/api.md). tz.tz_id aponta para tz_id: resolve_birth
+   refaz o ponteiro, então a struct pode ser copiada. */
+typedef struct {
+    TzInput tz;
+    char tz_id[TZ_ID_MAX + 1];
+    char place_name[801]; /* até 200 caracteres UTF-8 */
+    int64_t city_id;      /* 0 = sem cidade */
+    ChartInput chart;
+} BirthParsed;
+
+/* Texto dos enums do fuso ("auto", "tzdata"...) e o inverso. */
+const char *tz_mode_id(TzMode m);
+bool mode_from(const char *s, TzMode *m);
+const char *source_id(TzOffsetSource s);
+bool source_from(const char *s, TzOffsetSource *out);
+
+/* Query string: 1 achou, 0 ausente, -1 malformado. */
+int query_get(const char *query, const char *key, char *out, size_t out_len);
+bool parse_int_strict(const char *s, long min, long max, long *out);
+
+/* Lê o BirthInput; devolve o campo inválido (e o motivo em why) ou NULL. */
+const char *parse_birth(const cJSON *root, BirthParsed *b, const char **why);
+cJSON *time_json(const TzInput *in, const TzResolution *r);
+bool respond_tz_status(ApiResponse *res, TzStatus st, const char *tz_field);
+/* Resolve o fuso; responde 4xx/409 e devolve false se não deu um instante. */
+bool resolve_birth(Api *api, BirthParsed *b, TzResolution *r, ApiResponse *res);
+/* Calcula o mapa (fila limitada); NULL se já respondeu o erro. */
+cJSON *compute_chart_json(Api *api, ChartInput *in, int64_t utc_unix, const char *date_field,
+                          ApiResponse *res);
+
+/* Rotas de /api/charts e /api/notes (api_charts.c). */
+bool api_data_route(Api *api, const ApiRequest *req, ApiResponse *res);
 
 /* Rotas de /api/auth (api_auth.c). true se a rota existe e foi atendida. */
 bool api_auth_route(Api *api, const ApiRequest *req, ApiResponse *res);

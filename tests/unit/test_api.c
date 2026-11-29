@@ -376,6 +376,221 @@ static void test_register_limiter(void)
     cJSON_Delete(r.json);
 }
 
+/* Cadastra e devolve cookie e csrf. */
+static void signup(const char *body, char *cookie, size_t clen, char *csrf, size_t slen)
+{
+    Res r = call_auth("POST", "/api/auth/register", body, NULL, NULL);
+    TEST_ASSERT_EQUAL_INT(201, r.status);
+    session_cookie(cookie, clen);
+    snprintf(csrf, slen, "%s", str_of(&r, "csrf_token"));
+    cJSON_Delete(r.json);
+}
+
+#define CHART_BODY(name, time, fold)                                                              \
+    "{\"name\":\"" name "\",\"birth\":{\"date\":\"2018-11-04\",\"time\":\"" time "\","          \
+    "\"place\":{\"city_id\":3448439,\"name\":\"São Paulo\",\"latitude\":-23.5475,"                 \
+    "\"longitude\":-46.63611,\"tz_id\":\"America/Sao_Paulo\"},\"time_zone\":{\"mode\":\"auto\","   \
+    "\"fold\":" fold "},\"options\":{\"parts\":[\"eros\"]}}}"
+
+static void test_charts_and_notes(void)
+{
+    char ca[128], sa[64], cb[128], sb[64], path[96], id[32], body[256];
+    signup(REG("dona@example.com", "senha-longa-1"), ca, sizeof ca, sa, sizeof sa);
+    signup(REG("outra@example.com", "senha-longa-1"), cb, sizeof cb, sb, sizeof sb);
+
+    /* Sem sessão 401; sem CSRF 403; lacuna sem fold 409. */
+    Res r = call_auth("GET", "/api/charts", NULL, NULL, NULL);
+    TEST_ASSERT_EQUAL_INT(401, r.status);
+    cJSON_Delete(r.json);
+    r = call_auth("POST", "/api/charts", CHART_BODY("Ana", "00:30", "1"), ca, NULL);
+    TEST_ASSERT_EQUAL_INT(403, r.status);
+    cJSON_Delete(r.json);
+    r = call_auth("POST", "/api/charts", CHART_BODY("Ana", "00:30", "null"), ca, sa);
+    TEST_ASSERT_EQUAL_INT(409, r.status);
+    TEST_ASSERT_EQUAL_STRING("time_gap", error_code(&r));
+    cJSON_Delete(r.json);
+    r = call_auth("POST", "/api/charts", "{\"name\":\"\",\"birth\":{}}", ca, sa);
+    TEST_ASSERT_EQUAL_INT(400, r.status);
+    TEST_ASSERT_EQUAL_STRING("name", error_field(&r));
+    cJSON_Delete(r.json);
+
+    /* Cria, lê, lista, atualiza. */
+    r = call_auth("POST", "/api/charts", CHART_BODY("Ana", "00:30", "1"), ca, sa);
+    TEST_ASSERT_EQUAL_INT(201, r.status);
+    snprintf(id, sizeof id, "%s", str_of(&r, "id"));
+    const cJSON *saved = cJSON_GetObjectItem(r.json, "saved_time");
+    TEST_ASSERT_EQUAL_INT(-7200, cJSON_GetObjectItem(saved, "utc_offset_sec")->valueint);
+    TEST_ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(saved, "is_dst")));
+    const cJSON *birth = cJSON_GetObjectItem(r.json, "birth");
+    TEST_ASSERT_EQUAL_STRING("00:30:00", cJSON_GetObjectItem(birth, "time")->valuestring);
+    TEST_ASSERT_EQUAL_INT(1, cJSON_GetObjectItem(cJSON_GetObjectItem(birth, "time_zone"), "fold")->valueint);
+    TEST_ASSERT_NOT_NULL(cJSON_GetObjectItem(r.json, "chart"));
+    TEST_ASSERT_EQUAL_INT(0, cJSON_GetArraySize(cJSON_GetObjectItem(r.json, "warnings")));
+    cJSON_Delete(r.json);
+    r = call_auth("POST", "/api/charts", CHART_BODY("Bruno", "12:00", "null"), ca, sa);
+    TEST_ASSERT_EQUAL_INT(201, r.status);
+    cJSON_Delete(r.json);
+
+    snprintf(path, sizeof path, "/api/charts/%s", id);
+    r = call_auth("GET", path, NULL, ca, NULL);
+    TEST_ASSERT_EQUAL_INT(200, r.status);
+    TEST_ASSERT_EQUAL_STRING("Ana", str_of(&r, "name"));
+    cJSON_Delete(r.json);
+
+    ApiRequest list = {.method = "GET", .path = "/api/charts", .query = "limit=1", .cookie = ca};
+    r = call_full(&list);
+    TEST_ASSERT_EQUAL_INT(200, r.status);
+    TEST_ASSERT_EQUAL_INT(1, cJSON_GetArraySize(cJSON_GetObjectItem(r.json, "charts")));
+    char q[96];
+    snprintf(q, sizeof q, "limit=1&cursor=%s", str_of(&r, "next_cursor"));
+    cJSON_Delete(r.json);
+    list.query = q;
+    r = call_full(&list);
+    TEST_ASSERT_EQUAL_INT(200, r.status);
+    TEST_ASSERT_EQUAL_INT(1, cJSON_GetArraySize(cJSON_GetObjectItem(r.json, "charts")));
+    TEST_ASSERT_TRUE(cJSON_IsNull(cJSON_GetObjectItem(r.json, "next_cursor")));
+    cJSON_Delete(r.json);
+    list.query = "q=br";
+    r = call_full(&list);
+    TEST_ASSERT_EQUAL_INT(1, cJSON_GetArraySize(cJSON_GetObjectItem(r.json, "charts")));
+    cJSON_Delete(r.json);
+    list.query = "q=%25"; /* % é literal */
+    r = call_full(&list);
+    TEST_ASSERT_EQUAL_INT(0, cJSON_GetArraySize(cJSON_GetObjectItem(r.json, "charts")));
+    cJSON_Delete(r.json);
+    list.query = "cursor=lixo";
+    r = call_full(&list);
+    TEST_ASSERT_EQUAL_INT(400, r.status);
+    cJSON_Delete(r.json);
+
+    r = call_auth("PUT", path, CHART_BODY("Ana Maria", "00:30", "1"), ca, sa);
+    TEST_ASSERT_EQUAL_INT(200, r.status);
+    TEST_ASSERT_EQUAL_STRING("Ana Maria", str_of(&r, "name"));
+    cJSON_Delete(r.json);
+
+    /* Outro usuário: 404 em tudo. Id malformado: 404. */
+    r = call_auth("GET", path, NULL, cb, NULL);
+    TEST_ASSERT_EQUAL_INT(404, r.status);
+    cJSON_Delete(r.json);
+    r = call_auth("DELETE", path, NULL, cb, sb);
+    TEST_ASSERT_EQUAL_INT(404, r.status);
+    cJSON_Delete(r.json);
+    r = call_auth("GET", "/api/charts/123", NULL, ca, NULL);
+    TEST_ASSERT_EQUAL_INT(404, r.status);
+    cJSON_Delete(r.json);
+
+    /* Notas: do mapa, geral, alheia. */
+    char npath[112];
+    snprintf(npath, sizeof npath, "/api/charts/%s/notes", id);
+    r = call_auth("POST", npath, "{\"title\":\"Retorno\",\"body_md\":\"Texto\\ncom **md**\"}", ca, sa);
+    TEST_ASSERT_EQUAL_INT(201, r.status);
+    TEST_ASSERT_EQUAL_STRING(id, str_of(&r, "chart_id"));
+    char note[32];
+    snprintf(note, sizeof note, "%s", str_of(&r, "id"));
+    cJSON_Delete(r.json);
+    r = call_auth("POST", npath, "{\"title\":\"x\",\"body_md\":\"y\"}", cb, sb);
+    TEST_ASSERT_EQUAL_INT(404, r.status);
+    cJSON_Delete(r.json);
+    snprintf(body, sizeof body, "{\"title\":\"x\",\"body_md\":\"y\",\"chart_id\":\"%s\"}", id);
+    r = call_auth("POST", "/api/notes", body, cb, sb);
+    TEST_ASSERT_EQUAL_INT(404, r.status);
+    cJSON_Delete(r.json);
+    r = call_auth("POST", "/api/notes", "{\"title\":\"Geral\",\"body_md\":\"\",\"chart_id\":null}", ca, sa);
+    TEST_ASSERT_EQUAL_INT(201, r.status);
+    TEST_ASSERT_TRUE(cJSON_IsNull(cJSON_GetObjectItem(r.json, "chart_id")));
+    cJSON_Delete(r.json);
+    ApiRequest notes = {.method = "GET", .path = "/api/notes", .query = "general=true", .cookie = ca};
+    r = call_full(&notes);
+    TEST_ASSERT_EQUAL_INT(1, cJSON_GetArraySize(cJSON_GetObjectItem(r.json, "notes")));
+    cJSON_Delete(r.json);
+    notes.query = NULL;
+    r = call_full(&notes);
+    TEST_ASSERT_EQUAL_INT(2, cJSON_GetArraySize(cJSON_GetObjectItem(r.json, "notes")));
+    cJSON_Delete(r.json);
+    r = call_auth("GET", npath, NULL, ca, NULL);
+    TEST_ASSERT_EQUAL_INT(200, r.status);
+    TEST_ASSERT_EQUAL_INT(1, cJSON_GetArraySize(cJSON_GetObjectItem(r.json, "notes")));
+    TEST_ASSERT_EQUAL_STRING(id, cJSON_GetObjectItem(cJSON_GetArrayItem(cJSON_GetObjectItem(r.json, "notes"), 0),
+                                                     "chart_id")->valuestring);
+    cJSON_Delete(r.json);
+    r = call_auth("GET", npath, NULL, cb, NULL);
+    TEST_ASSERT_EQUAL_INT(404, r.status);
+    cJSON_Delete(r.json);
+    notes.query = "limit=1";
+    r = call_full(&notes);
+    TEST_ASSERT_EQUAL_INT(1, cJSON_GetArraySize(cJSON_GetObjectItem(r.json, "notes")));
+    char nq[96];
+    snprintf(nq, sizeof nq, "limit=1&cursor=%s", str_of(&r, "next_cursor"));
+    cJSON_Delete(r.json);
+    notes.query = nq;
+    r = call_full(&notes);
+    TEST_ASSERT_EQUAL_INT(1, cJSON_GetArraySize(cJSON_GetObjectItem(r.json, "notes")));
+    TEST_ASSERT_TRUE(cJSON_IsNull(cJSON_GetObjectItem(r.json, "next_cursor")));
+    cJSON_Delete(r.json);
+    char one[64];
+    snprintf(one, sizeof one, "/api/notes/%s", note);
+    r = call_auth("PUT", one, "{\"title\":\"Novo\",\"body_md\":\"z\"}", ca, sa);
+    TEST_ASSERT_EQUAL_INT(200, r.status);
+    TEST_ASSERT_EQUAL_STRING("Novo", str_of(&r, "title"));
+    cJSON_Delete(r.json);
+    r = call_auth("GET", one, NULL, cb, NULL);
+    TEST_ASSERT_EQUAL_INT(404, r.status);
+    cJSON_Delete(r.json);
+
+    /* Corpo com caractere de controle ou acima de 32 KiB: 400. */
+    r = call_auth("PUT", one, "{\"title\":\"t\",\"body_md\":\"a\\u0001b\"}", ca, sa);
+    TEST_ASSERT_EQUAL_INT(400, r.status);
+    TEST_ASSERT_EQUAL_STRING("body_md", error_field(&r));
+    cJSON_Delete(r.json);
+
+    /* Offset salvo diferente do da tzdata atual: aviso tz_offset_changed. */
+    sqlite3 *raw;
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_open(DATA_DB, &raw));
+    char sql[160];
+    snprintf(sql, sizeof sql, "UPDATE charts SET utc_offset_sec = -10800, is_dst = 0 WHERE public_id = '%s'", id);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(raw, sql, NULL, NULL, NULL));
+    sqlite3_close(raw);
+    r = call_auth("GET", path, NULL, ca, NULL);
+    TEST_ASSERT_EQUAL_INT(200, r.status);
+    const cJSON *w0 = cJSON_GetArrayItem(cJSON_GetObjectItem(r.json, "warnings"), 0);
+    TEST_ASSERT_EQUAL_STRING("tz_offset_changed", cJSON_GetObjectItem(w0, "code")->valuestring);
+    TEST_ASSERT_EQUAL_INT(-7200, cJSON_GetObjectItem(w0, "recalculated_offset_sec")->valueint);
+    cJSON_Delete(r.json);
+
+    /* Modo forçado salvo: sem borrowed_offset falso ao abrir. */
+    r = call_auth("POST", "/api/charts",
+                  "{\"name\":\"Std\",\"birth\":{\"date\":\"1990-05-15\",\"time\":\"10:30\",\"place\":{"
+                  "\"latitude\":-23.5,\"longitude\":-46.6,\"tz_id\":\"America/Sao_Paulo\"},"
+                  "\"time_zone\":{\"mode\":\"standard\"}}}", ca, sa);
+    TEST_ASSERT_EQUAL_INT(201, r.status);
+    char std_path[64];
+    snprintf(std_path, sizeof std_path, "/api/charts/%s", str_of(&r, "id"));
+    cJSON_Delete(r.json);
+    r = call_auth("GET", std_path, NULL, ca, NULL);
+    TEST_ASSERT_EQUAL_INT(0, cJSON_GetArraySize(cJSON_GetObjectItem(cJSON_GetObjectItem(r.json, "time"), "warnings")));
+    cJSON_Delete(r.json);
+
+    /* Fora da faixa do cálculo (UT antes de 1800-01-02): 400 e nada gravado. */
+    r = call_auth("POST", "/api/charts",
+                  "{\"name\":\"Velho\",\"birth\":{\"date\":\"1800-01-01\",\"time\":\"12:00\",\"place\":{"
+                  "\"latitude\":-23.5,\"longitude\":-46.6,\"tz_id\":\"America/Sao_Paulo\"}}}", ca, sa);
+    TEST_ASSERT_EQUAL_INT(400, r.status);
+    TEST_ASSERT_EQUAL_STRING("birth.date", error_field(&r));
+    cJSON_Delete(r.json);
+    list.query = "q=Velho";
+    r = call_full(&list);
+    TEST_ASSERT_EQUAL_INT(0, cJSON_GetArraySize(cJSON_GetObjectItem(r.json, "charts")));
+    cJSON_Delete(r.json);
+
+    /* Excluir o mapa leva as notas dele. */
+    r = call_auth("DELETE", path, NULL, ca, sa);
+    TEST_ASSERT_EQUAL_INT(204, r.status);
+    cJSON_Delete(r.json);
+    r = call_auth("GET", one, NULL, ca, NULL);
+    TEST_ASSERT_EQUAL_INT(404, r.status);
+    cJSON_Delete(r.json);
+}
+
 static void test_not_found(void)
 {
     Res r = call("GET", "/api/charts/compute", NULL, NULL);
@@ -439,6 +654,7 @@ int main(void)
     RUN_TEST(test_auth_validation_and_origin);
     RUN_TEST(test_login_limiter);
     RUN_TEST(test_register_limiter);
+    RUN_TEST(test_charts_and_notes);
     int rc = UNITY_END();
     api_destroy(api);
     astro_shutdown();
