@@ -1,0 +1,70 @@
+/* Base: aplica os tokens. Importar depois de fonts, tokens e temas. */
+*,
+*::before,
+*::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-data);
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+}
+
+h1, h2, h3 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  line-height: var(--leading-tight);
+  color: var(--color-accent-strong);
+}
+h1 { font-size: var(--text-3xl); }
+h2 { font-size: var(--text-2xl); }
+h3 { font-size: var(--text-xl); }
+
+a { color: var(--color-accent-strong); }
+
+/* Dados numéricos: algarismos tabulares. */
+.num, table, data, time { font-variant-numeric: tabular-nums; }
+
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* Glifo do sprite: <svg class="glyph"><use href="/glyphs/glyphs.svg#sun"/></svg> */
+.glyph {
+  width: var(--glyph-size);
+  height: var(--glyph-size);
+  vertical-align: -0.2em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--stroke-glyph);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.el-fire { color: var(--color-fire); }
+.el-earth { color: var(--color-earth); }
+.el-air { color: var(--color-air); }
+.el-water { color: var(--color-water); }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px; height: 1px;
+  overflow: hidden;
+  padding: 0;
+  margin: -1px;
+  border: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

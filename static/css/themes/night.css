@@ -1,0 +1,21 @@
+/* Tema "céu noturno" (padrão): azul-meia-noite e ouro velho. */
+:root,
+[data-theme="night"] {
+  color-scheme: dark;
+  --color-bg: #0b1222;
+  --color-surface: #131c33;
+  --color-surface-raised: #1b2644;
+  --color-border: #2c3a5e;
+  --color-text: #ece6d6;
+  --color-text-muted: #a9b0c2;
+  --color-accent: #c9a85a;        /* ouro velho */
+  --color-accent-strong: #e0c27a;
+  --color-focus: #e0c27a;
+  --color-danger: #e38b84;
+
+  /* Elementos: Fogo carmim, Terra sálvia, Ar âmbar, Água cobalto. */
+  --color-fire: #e06a5f;
+  --color-earth: #9cbb84;
+  --color-air: #e2b552;
+  --color-water: #7c9ee6;
+}

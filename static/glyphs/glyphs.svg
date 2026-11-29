@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+<!-- Sprite de glifos do Algedi (desenho próprio, AGPL-3.0). viewBox 24x24,
+     traço em currentColor: o estilo vem de .glyph (static/css/base.css).
+     Não usar caracteres Unicode astrológicos (viram emoji em celulares). -->
+<symbol id="sun" viewBox="0 0 24 24"><title>Sol</title><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/></symbol>
+<symbol id="moon" viewBox="0 0 24 24"><title>Lua</title><path d="M15 4.3A8 8 0 1 0 15 19.7A9.5 9.5 0 0 1 15 4.3Z"/></symbol>
+<symbol id="mercury" viewBox="0 0 24 24"><title>Mercúrio</title><path d="M8.5 3A3.5 3.5 0 0 0 15.5 3"/><circle cx="12" cy="10" r="4"/><path d="M12 14V21M9 18H15"/></symbol>
+<symbol id="venus" viewBox="0 0 24 24"><title>Vênus</title><circle cx="12" cy="9" r="5"/><path d="M12 14V22M8.5 18H15.5"/></symbol>
+<symbol id="mars" viewBox="0 0 24 24"><title>Marte</title><circle cx="10" cy="14" r="5"/><path d="M13.5 10.5L20 4M15 4H20V9"/></symbol>
+<symbol id="jupiter" viewBox="0 0 24 24"><title>Júpiter</title><path d="M5 8A3.5 3.5 0 1 1 11 11L5 16H20M16 6V21"/></symbol>
+<symbol id="saturn" viewBox="0 0 24 24"><title>Saturno</title><path d="M6 5H12M9 2V16M9 12A4 4 0 0 1 17 12C17 15.5 13 16 14.5 21"/></symbol>
+<symbol id="north-node" viewBox="0 0 24 24"><title>Nodo Norte</title><path d="M8 16C3.5 12 5 4 12 4C19 4 20.5 12 16 16"/><circle cx="8" cy="18" r="2"/><circle cx="16" cy="18" r="2"/></symbol>
+<symbol id="south-node" viewBox="0 0 24 24"><title>Nodo Sul</title><path d="M8 8C3.5 12 5 20 12 20C19 20 20.5 12 16 8"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="6" r="2"/></symbol>
+<symbol id="fortune" viewBox="0 0 24 24"><title>Parte da Fortuna</title><circle cx="12" cy="12" r="8"/><path d="M6.3 6.3L17.7 17.7M17.7 6.3L6.3 17.7"/></symbol>
+<symbol id="spirit" viewBox="0 0 24 24"><title>Parte do Espírito</title><circle cx="12" cy="12" r="8"/><path d="M8 14L12 9L16 14"/></symbol>
+<symbol id="lot" viewBox="0 0 24 24"><title>Parte</title><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="star" viewBox="0 0 24 24"><title>Estrela fixa</title><path d="M12 3V21M3 12H21M6 6L18 18M18 6L6 18"/></symbol>
+<symbol id="retrograde" viewBox="0 0 24 24"><title>Retrógrado</title><path d="M7 20V4H12A4 4 0 0 1 12 12H7M11 12L17 20M14.5 17.5L18.5 15.5"/></symbol>
+<symbol id="aries" viewBox="0 0 24 24"><title>Áries</title><path d="M12 21V10C12 3 4 2 4 8M12 10C12 3 20 2 20 8"/></symbol>
+<symbol id="taurus" viewBox="0 0 24 24"><title>Touro</title><circle cx="12" cy="15" r="5"/><path d="M4 4C6 10 18 10 20 4"/></symbol>
+<symbol id="gemini" viewBox="0 0 24 24"><title>Gêmeos</title><path d="M5 4Q12 7 19 4M5 20Q12 17 19 20M9 5V19M15 5V19"/></symbol>
+<symbol id="cancer" viewBox="0 0 24 24"><title>Câncer</title><circle cx="7" cy="9" r="2.5"/><circle cx="17" cy="15" r="2.5"/><path d="M7 6.5C13 4 19 6 20 10M17 17.5C11 20 5 18 4 14"/></symbol>
+<symbol id="leo" viewBox="0 0 24 24"><title>Leão</title><circle cx="7" cy="15" r="3"/><path d="M10 15C10 5 19 5 18 12C17 16 15 18 18 20L20 19"/></symbol>
+<symbol id="virgo" viewBox="0 0 24 24"><title>Virgem</title><path d="M4 6V18M4 8C4 4 9 4 9 8V18M9 8C9 4 14 4 14 8V17C14 20 18 20 18 16C18 12 14 13 13 18"/></symbol>
+<symbol id="libra" viewBox="0 0 24 24"><title>Libra</title><path d="M4 20H20M4 16H8A4 4 0 1 1 16 16H20"/></symbol>
+<symbol id="scorpio" viewBox="0 0 24 24"><title>Escorpião</title><path d="M3 6V18M3 8C3 4 8 4 8 8V18M8 8C8 4 13 4 13 8V17C13 19 15 20 19 18M17 15.5L19.5 18L17 20.5"/></symbol>
+<symbol id="sagittarius" viewBox="0 0 24 24"><title>Sagitário</title><path d="M5 19L19 5M12 5H19V12M8 11L13 16"/></symbol>
+<symbol id="capricorn" viewBox="0 0 24 24"><title>Capricórnio</title><path d="M3 6L7 18L11 6V14C11 20 19 20 19 15C19 11 13 11 13 15C13 19 10 21 8 22"/></symbol>
+<symbol id="aquarius" viewBox="0 0 24 24"><title>Aquário</title><path d="M3 10L6 7L9 10L12 7L15 10L18 7L21 10M3 17L6 14L9 17L12 14L15 17L18 14L21 17"/></symbol>
+<symbol id="pisces" viewBox="0 0 24 24"><title>Peixes</title><path d="M6 3C11 8 11 16 6 21M18 3C13 8 13 16 18 21M5 12H19"/></symbol>
+<symbol id="conjunction" viewBox="0 0 24 24"><title>Conjunção</title><circle cx="9" cy="15" r="4.5"/><path d="M12.2 11.8L19 5"/></symbol>
+<symbol id="sextile" viewBox="0 0 24 24"><title>Sextil</title><path d="M12 4V20M5 8L19 16M5 16L19 8"/></symbol>
+<symbol id="square" viewBox="0 0 24 24"><title>Quadratura</title><rect x="5" y="5" width="14" height="14"/></symbol>
+<symbol id="trine" viewBox="0 0 24 24"><title>Trígono</title><path d="M12 4L20 19H4Z"/></symbol>
+<symbol id="opposition" viewBox="0 0 24 24"><title>Oposição</title><circle cx="6.5" cy="17.5" r="3"/><circle cx="17.5" cy="6.5" r="3"/><path d="M8.6 15.4L15.4 8.6"/></symbol>
+</svg>
