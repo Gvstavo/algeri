@@ -273,3 +273,58 @@ RepoStatus secret_get_or_create(sqlite3 *db, const char *name, unsigned char out
     sqlite3_finalize(st);
     return rs;
 }
+
+RepoStatus user_delete(sqlite3 *db, int64_t id)
+{
+    return exec_i64(db, "DELETE FROM users WHERE id = ?", id, 0, 1);
+}
+
+RepoStatus session_delete_user(sqlite3 *db, int64_t user_id)
+{
+    return exec_i64(db, "DELETE FROM sessions WHERE user_id = ?", user_id, 0, 1);
+}
+
+RepoStatus settings_get(sqlite3 *db, int64_t user_id, Settings *out)
+{
+    sqlite3_stmt *st;
+    /* Sem linha: os padrões (os mesmos DEFAULT da tabela). */
+    if (!prepare(db,
+                 "SELECT coalesce(s.theme, 'night'), coalesce(s.node_type, 'true'), coalesce(s.default_parts, '[]'),"
+                 " coalesce(s.moieties, '') FROM (SELECT 1) LEFT JOIN user_settings s ON s.user_id = ?",
+                 &st)) {
+        return REPO_ERR_DB;
+    }
+    sqlite3_bind_int64(st, 1, user_id);
+    int rc = sqlite3_step(st);
+    if (rc == SQLITE_ROW) {
+        copy_text(st, 0, out->theme, sizeof out->theme);
+        copy_text(st, 1, out->node_type, sizeof out->node_type);
+        copy_text(st, 2, out->default_parts_json, sizeof out->default_parts_json);
+        copy_text(st, 3, out->moieties_json, sizeof out->moieties_json);
+    }
+    sqlite3_finalize(st);
+    return rc == SQLITE_ROW ? REPO_OK : REPO_ERR_DB;
+}
+
+RepoStatus settings_put(sqlite3 *db, int64_t user_id, const Settings *in)
+{
+    sqlite3_stmt *st;
+    if (!prepare(db,
+                 "INSERT INTO user_settings (user_id, theme, node_type, default_parts, moieties)"
+                 " VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (user_id) DO UPDATE SET theme = excluded.theme,"
+                 " node_type = excluded.node_type, default_parts = excluded.default_parts,"
+                 " moieties = excluded.moieties",
+                 &st)) {
+        return REPO_ERR_DB;
+    }
+    sqlite3_bind_int64(st, 1, user_id);
+    sqlite3_bind_text(st, 2, in->theme, -1, SQLITE_STATIC);
+    sqlite3_bind_text(st, 3, in->node_type, -1, SQLITE_STATIC);
+    sqlite3_bind_text(st, 4, in->default_parts_json, -1, SQLITE_STATIC);
+    if (in->moieties_json[0]) {
+        sqlite3_bind_text(st, 5, in->moieties_json, -1, SQLITE_STATIC);
+    } else {
+        sqlite3_bind_null(st, 5);
+    }
+    return run(st);
+}

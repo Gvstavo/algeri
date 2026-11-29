@@ -74,6 +74,10 @@ void api_response_free(ApiResponse *res)
     if (res) {
         free(res->body);
         res->body = NULL;
+        if (res->release) {
+            res->release(res->release_ctx);
+            res->release = NULL;
+        }
     }
 }
 
@@ -423,6 +427,38 @@ static void handle_time_resolve(Api *api, const ApiRequest *req, ApiResponse *re
 
 /* --- POST /api/charts/compute ----------------------------------------- */
 
+bool parse_parts(const cJSON *parts, unsigned *mask)
+{
+    if (!cJSON_IsArray(parts) || cJSON_GetArraySize(parts) > PART_COUNT) {
+        return false;
+    }
+    const cJSON *p;
+    cJSON_ArrayForEach(p, parts)
+    {
+        int id = cJSON_IsString(p) ? chart_part_from_id(p->valuestring, strlen(p->valuestring)) : -1;
+        if (id < 0 || !(PARTS_OPTIONAL & PART_BIT(id))) {
+            return false;
+        }
+        *mask |= PART_BIT(id);
+    }
+    return true;
+}
+
+bool parse_moieties(const cJSON *moi, double out[PLANET_COUNT])
+{
+    if (!cJSON_IsObject(moi) || cJSON_GetArraySize(moi) != PLANET_COUNT) {
+        return false;
+    }
+    for (int i = 0; i < PLANET_COUNT; i++) {
+        const cJSON *v = cJSON_GetObjectItemCaseSensitive(moi, chart_planet_id(i));
+        if (!is_number_in(v, 0, ASTRO_MAX_MOIETY) || v->valuedouble <= 0) {
+            return false;
+        }
+        out[i] = v->valuedouble;
+    }
+    return true;
+}
+
 /* Lê o BirthInput (docs/api.md). Devolve o campo inválido, ou NULL. */
 const char *parse_birth(const cJSON *root, BirthParsed *b, const char **why)
 {
@@ -527,31 +563,13 @@ const char *parse_birth(const cJSON *root, BirthParsed *b, const char **why)
             }
         }
         const cJSON *parts = cJSON_GetObjectItemCaseSensitive(opts, "parts");
-        if (parts && !cJSON_IsNull(parts)) {
-            if (!cJSON_IsArray(parts) || cJSON_GetArraySize(parts) > PART_COUNT) {
-                return "options.parts";
-            }
-            const cJSON *p;
-            cJSON_ArrayForEach(p, parts)
-            {
-                int id = cJSON_IsString(p) ? chart_part_from_id(p->valuestring, strlen(p->valuestring)) : -1;
-                if (id < 0 || !(PARTS_OPTIONAL & PART_BIT(id))) {
-                    return "options.parts";
-                }
-                b->chart.optional_parts |= PART_BIT(id);
-            }
+        if (parts && !cJSON_IsNull(parts) && !parse_parts(parts, &b->chart.optional_parts)) {
+            return "options.parts";
         }
         const cJSON *moi = cJSON_GetObjectItemCaseSensitive(opts, "moieties");
         if (moi && !cJSON_IsNull(moi)) {
-            if (!cJSON_IsObject(moi) || cJSON_GetArraySize(moi) != PLANET_COUNT) {
+            if (!parse_moieties(moi, b->chart.moieties)) {
                 return "options.moieties";
-            }
-            for (int i = 0; i < PLANET_COUNT; i++) {
-                const cJSON *v = cJSON_GetObjectItemCaseSensitive(moi, chart_planet_id(i));
-                if (!is_number_in(v, 0, ASTRO_MAX_MOIETY) || v->valuedouble <= 0) {
-                    return "options.moieties";
-                }
-                b->chart.moieties[i] = v->valuedouble;
             }
             b->chart.custom_moieties = true;
         }
@@ -741,7 +759,10 @@ void api_handle(Api *api, const ApiRequest *req, ApiResponse *res)
     res->status = 500;
     res->body = NULL;
     res->headers[0] = '\0';
-    if (strncmp(req->path, "/api/auth/", 10) == 0 && api_auth_route(api, req, res)) {
+    res->release = NULL;
+    res->release_ctx = NULL;
+    if ((strncmp(req->path, "/api/auth/", 10) == 0 || strncmp(req->path, "/api/account", 12) == 0) &&
+        api_auth_route(api, req, res)) {
         return;
     }
     if (strcmp(req->path, "/api/charts/compute") != 0 &&

@@ -57,7 +57,8 @@ RepoStatus chart_update(sqlite3 *db, int64_t user_id, ChartRecord *rec);
 RepoStatus chart_get(sqlite3 *db, int64_t user_id, const char *public_id, ChartRecord *out);
 RepoStatus chart_delete(sqlite3 *db, int64_t user_id, const char *public_id);
 /* Lista por updated_at decrescente; q filtra o nome (literal; NULL = todos);
-   cursor = depois de qual item (NULL = do início). cb recebe cada item. */
+   cursor = depois de qual item (NULL = do início); limit -1 = todos. cb
+   recebe cada item. */
 typedef bool (*ChartListFn)(void *ctx, const ChartRecord *rec);
 RepoStatus chart_list(sqlite3 *db, int64_t user_id, const char *q, const char *cursor, int limit,
                       ChartListFn cb, void *ctx);
@@ -73,6 +74,7 @@ RepoStatus note_update(sqlite3 *db, int64_t user_id, const char *public_id, cons
 RepoStatus note_get(sqlite3 *db, int64_t user_id, const char *public_id, NoteRecord *out);
 RepoStatus note_delete(sqlite3 *db, int64_t user_id, const char *public_id);
 typedef bool (*NoteListFn)(void *ctx, const NoteRecord *rec);
+/* Como chart_list: cursor = depois de qual item (NULL = do início); limit -1 = todos. */
 RepoStatus note_list(sqlite3 *db, int64_t user_id, NoteFilter filter, const char *chart_public_id,
                      const char *cursor, int limit, NoteListFn cb, void *ctx);
 void note_record_free(NoteRecord *rec);

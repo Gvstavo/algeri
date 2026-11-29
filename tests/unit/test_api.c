@@ -507,6 +507,9 @@ static void test_charts_and_notes(void)
     r = call_full(&notes);
     TEST_ASSERT_EQUAL_INT(2, cJSON_GetArraySize(cJSON_GetObjectItem(r.json, "notes")));
     cJSON_Delete(r.json);
+    r = call_auth("GET", "/api/account/export", NULL, ca, NULL); /* contador liberado após o envio */
+    TEST_ASSERT_EQUAL_INT(200, r.status);
+    cJSON_Delete(r.json);
     r = call_auth("GET", npath, NULL, ca, NULL);
     TEST_ASSERT_EQUAL_INT(200, r.status);
     TEST_ASSERT_EQUAL_INT(1, cJSON_GetArraySize(cJSON_GetObjectItem(r.json, "notes")));
@@ -591,6 +594,131 @@ static void test_charts_and_notes(void)
     cJSON_Delete(r.json);
 }
 
+static void test_account(void)
+{
+    char ca[128], sa[64], c2[128], s2[64];
+    signup(REG("conta@example.com", "senha-longa-1"), ca, sizeof ca, sa, sizeof sa);
+    Res r = call_auth("POST", "/api/charts", CHART_BODY("Ana", "12:00", "null"), ca, sa);
+    TEST_ASSERT_EQUAL_INT(201, r.status);
+    cJSON_Delete(r.json);
+
+    /* Preferências: padrão, validação, gravação. */
+    r = call_auth("GET", "/api/account/settings", NULL, ca, NULL);
+    TEST_ASSERT_EQUAL_INT(200, r.status);
+    TEST_ASSERT_EQUAL_STRING("night", str_of(&r, "theme"));
+    TEST_ASSERT_TRUE(cJSON_IsNull(cJSON_GetObjectItem(r.json, "moieties")));
+    cJSON_Delete(r.json);
+    r = call_auth("PUT", "/api/account/settings", "{\"theme\":\"sepia\",\"node_type\":\"true\",\"default_parts\":[]}",
+                  ca, sa);
+    TEST_ASSERT_EQUAL_INT(400, r.status);
+    TEST_ASSERT_EQUAL_STRING("theme", error_field(&r));
+    cJSON_Delete(r.json);
+    r = call_auth("PUT", "/api/account/settings",
+                  "{\"theme\":\"parchment\",\"node_type\":\"mean\",\"default_parts\":[\"bogus\"]}", ca, sa);
+    TEST_ASSERT_EQUAL_STRING("default_parts", error_field(&r));
+    cJSON_Delete(r.json);
+    r = call_auth("PUT", "/api/account/settings",
+                  "{\"theme\":\"parchment\",\"node_type\":\"mean\",\"default_parts\":[\"eros\"],\"moieties\":{"
+                  "\"sun\":15,\"moon\":12,\"mercury\":7,\"venus\":7,\"mars\":7.5,\"jupiter\":9,\"saturn\":9}}",
+                  ca, NULL);
+    TEST_ASSERT_EQUAL_INT(403, r.status);
+    cJSON_Delete(r.json);
+    r = call_auth("PUT", "/api/account/settings",
+                  "{\"theme\":\"parchment\",\"node_type\":\"mean\",\"default_parts\":[\"eros\"],\"moieties\":{"
+                  "\"sun\":15,\"moon\":12,\"mercury\":7,\"venus\":7,\"mars\":7.5,\"jupiter\":9,\"saturn\":9}}",
+                  ca, sa);
+    TEST_ASSERT_EQUAL_INT(200, r.status);
+    cJSON_Delete(r.json);
+    r = call_auth("PUT", "/api/account/settings",
+                  "{\"theme\":\"night\",\"node_type\":\"true\",\"default_parts\":[\"nemesis\",\"eros\",\"eros\"],"
+                  "\"moieties\":null}", ca, sa);
+    TEST_ASSERT_EQUAL_INT(200, r.status);
+    const cJSON *dp = cJSON_GetObjectItem(r.json, "default_parts");
+    TEST_ASSERT_EQUAL_INT(2, cJSON_GetArraySize(dp));
+    TEST_ASSERT_EQUAL_STRING("eros", cJSON_GetArrayItem(dp, 0)->valuestring);
+    TEST_ASSERT_TRUE(cJSON_IsNull(cJSON_GetObjectItem(r.json, "moieties")));
+    cJSON_Delete(r.json);
+    r = call_auth("PUT", "/api/account/settings",
+                  "{\"theme\":\"parchment\",\"node_type\":\"mean\",\"default_parts\":[\"eros\"],\"moieties\":{"
+                  "\"sun\":15,\"moon\":12,\"mercury\":7,\"venus\":7,\"mars\":7.5,\"jupiter\":9,\"saturn\":9}}",
+                  ca, sa);
+    cJSON_Delete(r.json);
+    r = call_auth("GET", "/api/account/settings", NULL, ca, NULL);
+    TEST_ASSERT_EQUAL_STRING("parchment", str_of(&r, "theme"));
+    TEST_ASSERT_EQUAL_DOUBLE(7.5, cJSON_GetObjectItem(cJSON_GetObjectItem(r.json, "moieties"), "mars")->valuedouble);
+    cJSON_Delete(r.json);
+
+    /* Exportação: anexo com conta, preferências, mapas e notas; sem csrf. */
+    r = call_auth("POST", "/api/notes", "{\"title\":\"Geral\",\"body_md\":\"linha \\\"1\\\"\\n2\"}", ca, sa);
+    TEST_ASSERT_EQUAL_INT(201, r.status);
+    cJSON_Delete(r.json);
+    r = call_auth("POST", "/api/notes", "{\"title\":\"Outra\",\"body_md\":\"x\"}", ca, sa);
+    TEST_ASSERT_EQUAL_INT(201, r.status);
+    cJSON_Delete(r.json);
+    r = call_auth("GET", "/api/account/export", NULL, ca, NULL);
+    TEST_ASSERT_EQUAL_INT(200, r.status);
+    TEST_ASSERT_NOT_NULL(strstr(last.headers, "attachment"));
+    const cJSON *acc = cJSON_GetObjectItem(r.json, "account");
+    TEST_ASSERT_EQUAL_STRING("conta@example.com", cJSON_GetObjectItem(acc, "email")->valuestring);
+    TEST_ASSERT_NULL(cJSON_GetObjectItem(acc, "csrf_token"));
+    TEST_ASSERT_EQUAL_INT(1, cJSON_GetArraySize(cJSON_GetObjectItem(r.json, "charts")));
+    TEST_ASSERT_NOT_NULL(cJSON_GetObjectItem(cJSON_GetArrayItem(cJSON_GetObjectItem(r.json, "charts"), 0), "birth"));
+    TEST_ASSERT_EQUAL_INT(2, cJSON_GetArraySize(cJSON_GetObjectItem(r.json, "notes")));
+    TEST_ASSERT_EQUAL_STRING("parchment",
+                             cJSON_GetObjectItem(cJSON_GetObjectItem(r.json, "settings"), "theme")->valuestring);
+    cJSON_Delete(r.json);
+
+    /* Troca de senha: senha atual errada 400; certa 204, outras sessões caem. */
+    Res l = call_auth("POST", "/api/auth/login", "{\"email\":\"conta@example.com\",\"password\":\"senha-longa-1\"}",
+                      NULL, NULL);
+    TEST_ASSERT_EQUAL_INT(200, l.status);
+    session_cookie(c2, sizeof c2);
+    snprintf(s2, sizeof s2, "%s", str_of(&l, "csrf_token"));
+    cJSON_Delete(l.json);
+    r = call_auth("PUT", "/api/account/password", "{\"current_password\":\"errada-123456\",\"new_password\":\"nova-senha-22\"}",
+                  ca, sa);
+    TEST_ASSERT_EQUAL_INT(400, r.status);
+    TEST_ASSERT_EQUAL_STRING("current_password", error_field(&r));
+    cJSON_Delete(r.json);
+    r = call_auth("PUT", "/api/account/password", "{\"current_password\":\"senha-longa-1\",\"new_password\":\"curta\"}",
+                  ca, sa);
+    TEST_ASSERT_EQUAL_STRING("new_password", error_field(&r));
+    cJSON_Delete(r.json);
+    r = call_auth("PUT", "/api/account/password",
+                  "{\"current_password\":\"senha-longa-1\",\"new_password\":\"nova-senha-22\"}", ca, sa);
+    TEST_ASSERT_EQUAL_INT(204, r.status);
+    TEST_ASSERT_NOT_NULL(strstr(last.headers, "Set-Cookie"));
+    cJSON_Delete(r.json);
+    session_cookie(ca, sizeof ca);
+    r = call_auth("GET", "/api/auth/me", NULL, c2, NULL);
+    TEST_ASSERT_EQUAL_INT(401, r.status);
+    cJSON_Delete(r.json);
+    r = call_auth("GET", "/api/auth/me", NULL, ca, NULL);
+    TEST_ASSERT_EQUAL_INT(200, r.status);
+    snprintf(sa, sizeof sa, "%s", str_of(&r, "csrf_token"));
+    cJSON_Delete(r.json);
+
+    /* Exclusão: senha errada 400; certa 204 e a conta some (login falha). */
+    r = call_auth("DELETE", "/api/account", "{\"password\":\"senha-longa-1\"}", ca, sa);
+    TEST_ASSERT_EQUAL_INT(400, r.status);
+    cJSON_Delete(r.json);
+    r = call_auth("DELETE", "/api/account", "{\"password\":\"nova-senha-22\"}", ca, sa);
+    TEST_ASSERT_EQUAL_INT(204, r.status);
+    cJSON_Delete(r.json);
+    r = call_auth("GET", "/api/auth/me", NULL, ca, NULL);
+    TEST_ASSERT_EQUAL_INT(401, r.status);
+    cJSON_Delete(r.json);
+    sqlite3 *raw;
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_open(DATA_DB, &raw));
+    sqlite3_stmt *st;
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_prepare_v2(raw, "SELECT count(*) FROM users WHERE email = 'conta@example.com'",
+                                                        -1, &st, NULL));
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(st));
+    TEST_ASSERT_EQUAL_INT(0, sqlite3_column_int(st, 0));
+    sqlite3_finalize(st);
+    sqlite3_close(raw);
+}
+
 static void test_not_found(void)
 {
     Res r = call("GET", "/api/charts/compute", NULL, NULL);
@@ -655,6 +783,7 @@ int main(void)
     RUN_TEST(test_login_limiter);
     RUN_TEST(test_register_limiter);
     RUN_TEST(test_charts_and_notes);
+    RUN_TEST(test_account);
     int rc = UNITY_END();
     api_destroy(api);
     astro_shutdown();

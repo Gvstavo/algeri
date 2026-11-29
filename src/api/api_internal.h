@@ -28,6 +28,7 @@ struct Api {
     AuthParams params;
     int login_free_failures;
     int64_t login_window_sec;
+    atomic_int exporting; /* exportações em andamento (teto: 1) */
     atomic_int hashing; /* Argon2 em andamento (teto: max_pending) */
     int session_days;
     bool secure_cookies;
@@ -57,6 +58,11 @@ typedef struct {
     ChartInput chart;
 } BirthParsed;
 
+/* Partes opcionais (array de ids, OR na máscara) e moieties (as sete, em
+   (0, ASTRO_MAX_MOIETY]); false se inválido. Usados por options e Settings. */
+bool parse_parts(const cJSON *parts, unsigned *mask);
+bool parse_moieties(const cJSON *moi, double out[PLANET_COUNT]);
+
 /* Texto dos enums do fuso ("auto", "tzdata"...) e o inverso. */
 const char *tz_mode_id(TzMode m);
 bool mode_from(const char *s, TzMode *m);
@@ -76,6 +82,12 @@ bool resolve_birth(Api *api, BirthParsed *b, TzResolution *r, ApiResponse *res);
 /* Calcula o mapa (fila limitada); NULL se já respondeu o erro. */
 cJSON *compute_chart_json(Api *api, ChartInput *in, int64_t utc_unix, const char *date_field,
                           ApiResponse *res);
+
+/* Exportação (LGPD): mapas com a entrada e notas do usuário, em arrays. */
+cJSON *export_charts_json(sqlite3 *db, int64_t user_id);
+/* Corpo da exportação: head (objeto JSON serializado) com "notes" acrescentado
+   no fim, nota a nota, num só buffer (malloc), ou NULL. */
+char *export_body(sqlite3 *db, int64_t user_id, const char *head);
 
 /* Rotas de /api/charts e /api/notes (api_charts.c). */
 bool api_data_route(Api *api, const ApiRequest *req, ApiResponse *res);

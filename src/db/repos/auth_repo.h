@@ -41,6 +41,23 @@ RepoStatus user_find_by_email(sqlite3 *db, const char *email, User *out);
 RepoStatus user_find_by_id(sqlite3 *db, int64_t id, User *out);
 RepoStatus user_set_password_hash(sqlite3 *db, int64_t id, const char *password_hash);
 
+/* Exclui a conta; sessões, preferências, mapas e notas vão em cascata. */
+RepoStatus user_delete(sqlite3 *db, int64_t id);
+
+typedef struct {
+    char theme[16];
+    char node_type[5];
+    char default_parts_json[128];
+    char moieties_json[512]; /* "" = padrão */
+} Settings;
+
+/* Sem linha em user_settings, devolve os padrões (REPO_OK). */
+RepoStatus settings_get(sqlite3 *db, int64_t user_id, Settings *out);
+RepoStatus settings_put(sqlite3 *db, int64_t user_id, const Settings *in);
+
+/* Apaga todas as sessões do usuário (troca de senha). */
+RepoStatus session_delete_user(sqlite3 *db, int64_t user_id);
+
 RepoStatus session_create(sqlite3 *db, int64_t user_id, const unsigned char token_hash[32],
                           const char *csrf_token, int64_t now, int64_t expires_at);
 /* Sessão válida (não expirada em now) pelo hash do token. */
