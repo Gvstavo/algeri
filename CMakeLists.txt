@@ -193,7 +193,7 @@ if(BUILD_TESTING)
   # Testes do front-end (node:test, sem dependências); só se houver Node.
   find_program(ALGEDI_NODE node)
   if(ALGEDI_NODE)
-    add_test(NAME test_web COMMAND ${ALGEDI_NODE} --test ${CMAKE_SOURCE_DIR}/tests/web/geometry.test.mjs)
+    add_test(NAME test_web COMMAND ${ALGEDI_NODE} --test ${CMAKE_SOURCE_DIR}/tests/web/geometry.test.mjs ${CMAKE_SOURCE_DIR}/tests/web/format.test.mjs)
   else()
     message(STATUS "Node não encontrado: testes de tests/web/ desligados")
   endif()

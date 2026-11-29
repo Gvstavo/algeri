@@ -1,6 +1,8 @@
-/* Ponto de entrada do CSS. */
+/* CSS das páginas de dev (static/dev/). Espelha os <link> do
+   static/index.html: um CSS novo entra nos dois. */
 @import url("fonts.css");
 @import url("tokens.css");
 @import url("themes/night.css");
 @import url("themes/parchment.css");
 @import url("base.css");
+@import url("layout.css");
