@@ -49,15 +49,17 @@ static void send_body(struct mg_connection *conn, int status, const char *type, 
     char len[24];
     snprintf(len, sizeof len, "%zu", n);
     mg_response_header_start(conn, status);
-    mg_response_header_add(conn, "Content-Type", type, -1);
-    mg_response_header_add(conn, "Content-Length", len, -1);
+    if (status != 204) { /* RFC 9110 §8.6: 204 sem Content-Length nem corpo */
+        mg_response_header_add(conn, "Content-Type", type, -1);
+        mg_response_header_add(conn, "Content-Length", len, -1);
+    }
     mg_response_header_add(conn, "Cache-Control", "no-store", -1);
     mg_response_header_add_lines(conn, SECURITY_HEADERS);
     if (extra_headers) {
         mg_response_header_add_lines(conn, extra_headers);
     }
     mg_response_header_send(conn);
-    if (strcmp(mg_get_request_info(conn)->request_method, "HEAD") != 0) {
+    if (status != 204 && strcmp(mg_get_request_info(conn)->request_method, "HEAD") != 0) {
         mg_write(conn, body, n);
     }
 }
@@ -231,6 +233,11 @@ static int handle_api(const HttpServer *srv, struct mg_connection *conn, const c
         .method = ri->request_method, .path = path, .query = ri->query_string,
         .content_type = mg_get_header(conn, "Content-Type"),
         .body = len ? body : NULL, .body_len = len,
+        .cookie = mg_get_header(conn, "Cookie"),
+        .csrf_token = mg_get_header(conn, "X-CSRF-Token"),
+        .origin = mg_get_header(conn, "Origin"),
+        .host = mg_get_header(conn, "Host"),
+        .sec_fetch_site = mg_get_header(conn, "Sec-Fetch-Site"),
     };
     HttpApiResponse res = {0};
     srv->api_handler(srv->api_user, &req, &res);
@@ -239,7 +246,9 @@ static int handle_api(const HttpServer *srv, struct mg_connection *conn, const c
         send_api_internal(conn);
         return 500;
     }
-    send_body(conn, res.status, "application/json; charset=utf-8", res.body, NULL);
+    res.headers[sizeof res.headers - 1] = '\0';
+    send_body(conn, res.status, "application/json; charset=utf-8", res.body,
+              res.headers[0] ? res.headers : NULL);
     free(res.body);
     return res.status;
 }

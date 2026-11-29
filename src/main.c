@@ -28,11 +28,15 @@ static void api_adapter(void *user, const HttpApiRequest *req, HttpApiResponse *
     ApiRequest r = {
         .method = req->method, .path = req->path, .query = req->query,
         .content_type = req->content_type, .body = req->body, .body_len = req->body_len,
+        .cookie = req->cookie, .csrf_token = req->csrf_token, .origin = req->origin,
+        .host = req->host, .sec_fetch_site = req->sec_fetch_site,
     };
     ApiResponse out;
     api_handle(user, &r, &out);
     res->status = out.status;
     res->body = out.body; /* malloc: o servidor libera */
+    _Static_assert(sizeof res->headers == sizeof out.headers, "tamanhos dos cabeçalhos");
+    memcpy(res->headers, out.headers, sizeof res->headers);
 }
 
 static int usage(void)
@@ -110,6 +114,10 @@ int main(int argc, char **argv)
     ApiOptions api_opts = {
         .zoneinfo_dir = cfg.zoneinfo, .geo_db = cfg.geo_db, .source_url = cfg.source_url,
         .max_pending_compute = THREADS - 2, .geo_connections = THREADS,
+        .data_db = cfg.data_db, .data_connections = THREADS, .session_days = cfg.session_days,
+        .argon2_opslimit = cfg.argon2_opslimit, .argon2_memlimit_mb = cfg.argon2_memlimit_mb,
+        .login_max_failures = cfg.login_max_failures, .login_window_minutes = cfg.login_window_minutes,
+        .secure_cookies = cfg.mode == APP_MODE_PROD,
     };
     Api *api = api_create(&api_opts, err, sizeof err);
     if (api == NULL) {

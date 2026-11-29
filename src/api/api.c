@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L /* gmtime_r */
 
 #include "api.h"
+#include "api_internal.h"
 
 #include <math.h>
 #include <stdatomic.h>
@@ -21,19 +22,9 @@
 #define NAME_MAX_CHARS 200
 #define QUERY_VALUE_MAX 256
 
-struct Api {
-    TzContext tz;
-    char geo_db[TZ_DIR_MAX];
-    char source_url[512];
-    char geo_import_date[16];
-    int max_pending;
-    atomic_int pending;
-    DbPool *geo; /* conexões só leitura; um slot por thread do servidor */
-};
-
 /* --- respostas -------------------------------------------------------- */
 
-static void respond(ApiResponse *res, int status, cJSON *json)
+void respond(ApiResponse *res, int status, cJSON *json)
 {
     res->status = status;
     res->body = json ? cJSON_PrintUnformatted(json) : NULL;
@@ -44,7 +35,7 @@ static void respond(ApiResponse *res, int status, cJSON *json)
     }
 }
 
-static cJSON *error_object(const char *code, const char *message, cJSON **inner)
+cJSON *error_object(const char *code, const char *message, cJSON **inner)
 {
     cJSON *root = cJSON_CreateObject();
     cJSON *err = cJSON_AddObjectToObject(root, "error");
@@ -56,17 +47,26 @@ static cJSON *error_object(const char *code, const char *message, cJSON **inner)
     return root;
 }
 
-static void respond_error(ApiResponse *res, int status, const char *code, const char *message)
+void respond_error(ApiResponse *res, int status, const char *code, const char *message)
 {
     respond(res, status, error_object(code, message, NULL));
 }
 
-static void respond_field(ApiResponse *res, const char *field, const char *message)
+void respond_field(ApiResponse *res, const char *field, const char *message)
 {
     cJSON *err;
     cJSON *root = error_object("invalid_field", message, &err);
     cJSON_AddStringToObject(err, "field", field);
     respond(res, 400, root);
+}
+
+void respond_empty(ApiResponse *res, int status)
+{
+    res->status = status;
+    res->body = strdup("");
+    if (res->body == NULL) {
+        respond(res, 500, NULL);
+    }
 }
 
 void api_response_free(ApiResponse *res)
@@ -549,8 +549,6 @@ static const char *parse_birth(const cJSON *root, BirthParsed *b, const char **w
     return NULL;
 }
 
-static bool is_json(const char *ct);
-
 static void handle_compute(Api *api, const ApiRequest *req, ApiResponse *res)
 {
     if (!is_json(req->content_type)) {
@@ -699,7 +697,7 @@ static void handle_meta(Api *api, ApiResponse *res)
 
 /* --- roteamento ---------------------------------------------------------- */
 
-static bool is_json(const char *ct)
+bool is_json(const char *ct)
 {
     if (ct == NULL) {
         return false;
@@ -712,6 +710,10 @@ void api_handle(Api *api, const ApiRequest *req, ApiResponse *res)
 {
     res->status = 500;
     res->body = NULL;
+    res->headers[0] = '\0';
+    if (strncmp(req->path, "/api/auth/", 10) == 0 && api_auth_route(api, req, res)) {
+        return;
+    }
     bool get = strcmp(req->method, "GET") == 0 || strcmp(req->method, "HEAD") == 0;
     bool post = strcmp(req->method, "POST") == 0;
     if (strcmp(req->path, "/api/charts/compute") == 0 && post) {
@@ -766,6 +768,10 @@ Api *api_create(const ApiOptions *o, char *err, size_t err_len)
     }
     geo_repo_import_date(db, api->geo_import_date, sizeof api->geo_import_date);
     db_pool_give(api->geo, db);
+    if (!api_auth_init(api, o, err, err_len)) {
+        api_destroy(api);
+        return NULL;
+    }
     return api;
 }
 
@@ -775,5 +781,9 @@ void api_destroy(Api *api)
         return;
     }
     db_pool_destroy(api->geo);
+    db_pool_destroy(api->data);
+    if (api->auth_ready) {
+        mtx_destroy(&api->register_lock);
+    }
     free(api);
 }

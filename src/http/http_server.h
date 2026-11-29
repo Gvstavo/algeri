@@ -24,11 +24,19 @@ typedef struct {
     const char *content_type; /* ou NULL */
     const char *body;         /* ou NULL */
     size_t body_len;
+    const char *cookie;         /* cabeçalho Cookie ou NULL */
+    const char *csrf_token;     /* cabeçalho X-CSRF-Token ou NULL */
+    const char *origin;         /* cabeçalho Origin ou NULL */
+    const char *host;           /* cabeçalho Host ou NULL */
+    const char *sec_fetch_site; /* cabeçalho Sec-Fetch-Site ou NULL */
 } HttpApiRequest;
+
+#define HTTP_API_HEADERS_MAX 512
 
 typedef struct {
     int status;
-    char *body; /* JSON alocado com malloc; o servidor libera */
+    char *body; /* JSON alocado com malloc ("" em 204); o servidor libera */
+    char headers[HTTP_API_HEADERS_MAX]; /* linhas extras ("Set-Cookie: ...\r\n") ou "" */
 } HttpApiResponse;
 
 typedef void (*HttpApiHandler)(void *user, const HttpApiRequest *req, HttpApiResponse *res);

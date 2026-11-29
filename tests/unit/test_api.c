@@ -5,11 +5,15 @@
 
 #include "api.h"
 #include "astro_core.h"
+#include "db.h"
+#include <sodium.h>
+#include <unistd.h>
 #include "cJSON.h"
 #include "geonames_import.h"
 #include "unity.h"
 
 #define GEO_DB ALGEDI_TEST_TMP "/api_test_geo.db"
+#define DATA_DB ALGEDI_TEST_TMP "/api_test_data.db"
 
 static Api *api;
 
@@ -21,17 +25,48 @@ typedef struct {
     cJSON *json;
 } Res;
 
+static ApiResponse last; /* cabeçalhos da última resposta */
+
+static Res call_full(const ApiRequest *req)
+{
+    api_handle(api, req, &last);
+    Res r = {.status = last.status, .json = last.body[0] ? cJSON_Parse(last.body) : cJSON_CreateObject()};
+    TEST_ASSERT_NOT_NULL_MESSAGE(r.json, last.body);
+    api_response_free(&last);
+    return r;
+}
+
 static Res call(const char *method, const char *path, const char *query, const char *body)
 {
     ApiRequest req = {.method = method, .path = path, .query = query,
                       .content_type = body ? "application/json" : NULL,
                       .body = body, .body_len = body ? strlen(body) : 0};
-    ApiResponse out;
-    api_handle(api, &req, &out);
-    Res r = {.status = out.status, .json = cJSON_Parse(out.body)};
-    TEST_ASSERT_NOT_NULL_MESSAGE(r.json, out.body);
-    api_response_free(&out);
-    return r;
+    return call_full(&req);
+}
+
+/* Requisição com cookie e CSRF (NULL para omitir). */
+static Res call_auth(const char *method, const char *path, const char *body, const char *cookie,
+                     const char *csrf)
+{
+    ApiRequest req = {.method = method, .path = path, .content_type = body ? "application/json" : NULL,
+                      .body = body, .body_len = body ? strlen(body) : 0, .cookie = cookie,
+                      .csrf_token = csrf, .host = "localhost:8080", .origin = "http://localhost:8080"};
+    return call_full(&req);
+}
+
+/* Extrai "algedi_session=..." do Set-Cookie da última resposta. */
+static void session_cookie(char *out, size_t len)
+{
+    const char *p = strstr(last.headers, "algedi_session=");
+    TEST_ASSERT_NOT_NULL_MESSAGE(p, last.headers);
+    size_t n = strcspn(p, ";");
+    snprintf(out, len, "%.*s", (int)n, p);
+}
+
+static const char *str_of(const Res *r, const char *key)
+{
+    const cJSON *v = cJSON_GetObjectItem(r->json, key);
+    return cJSON_IsString(v) ? v->valuestring : "";
 }
 
 static const char *error_code(const Res *r)
@@ -220,6 +255,127 @@ static void test_geo_search(void)
     }
 }
 
+#define REG(email, pw) "{\"email\":\"" email "\",\"password\":\"" pw "\",\"display_name\":\"Ana\"}"
+#define LOGIN(email, pw) "{\"email\":\"" email "\",\"password\":\"" pw "\"}"
+
+static void test_auth_flow(void)
+{
+    char cookie[128], csrf[64];
+    Res r = call_auth("POST", "/api/auth/register", REG(" Ana@Example.com ", "senha-longa-1"), NULL, NULL);
+    TEST_ASSERT_EQUAL_INT(201, r.status);
+    TEST_ASSERT_EQUAL_STRING("ana@example.com", str_of(&r, "email"));
+    TEST_ASSERT_NOT_NULL(strstr(last.headers, "HttpOnly; Secure; SameSite=Lax"));
+    session_cookie(cookie, sizeof cookie);
+    snprintf(csrf, sizeof csrf, "%s", str_of(&r, "csrf_token"));
+    cJSON_Delete(r.json);
+
+    r = call_auth("POST", "/api/auth/register", REG("ana@example.com", "outra-senha-2"), NULL, NULL);
+    TEST_ASSERT_EQUAL_INT(409, r.status);
+    TEST_ASSERT_EQUAL_STRING("email_taken", error_code(&r));
+    cJSON_Delete(r.json);
+
+    r = call_auth("GET", "/api/auth/me", NULL, cookie, NULL);
+    TEST_ASSERT_EQUAL_INT(200, r.status);
+    TEST_ASSERT_EQUAL_STRING(csrf, str_of(&r, "csrf_token"));
+    cJSON_Delete(r.json);
+
+    /* Logout sem o CSRF: 403; com: 204 e cookie apagado; depois, 401. */
+    r = call_auth("POST", "/api/auth/logout", NULL, cookie, "errado");
+    TEST_ASSERT_EQUAL_INT(403, r.status);
+    cJSON_Delete(r.json);
+    r = call_auth("POST", "/api/auth/logout", NULL, cookie, csrf);
+    TEST_ASSERT_EQUAL_INT(204, r.status);
+    TEST_ASSERT_NOT_NULL(strstr(last.headers, "Max-Age=0"));
+    cJSON_Delete(r.json);
+    r = call_auth("GET", "/api/auth/me", NULL, cookie, NULL);
+    TEST_ASSERT_EQUAL_INT(401, r.status);
+    cJSON_Delete(r.json);
+
+    /* Login: senha errada 401; certa 200 com sessão nova. */
+    r = call_auth("POST", "/api/auth/login", LOGIN("ana@example.com", "errada-errada"), NULL, NULL);
+    TEST_ASSERT_EQUAL_INT(401, r.status);
+    cJSON_Delete(r.json);
+    r = call_auth("POST", "/api/auth/login", LOGIN("ANA@example.com", "senha-longa-1"), NULL, NULL);
+    TEST_ASSERT_EQUAL_INT(200, r.status);
+    char cookie2[128];
+    session_cookie(cookie2, sizeof cookie2);
+    TEST_ASSERT_NOT_EQUAL(0, strcmp(cookie, cookie2));
+    cJSON_Delete(r.json);
+    r = call_auth("GET", "/api/auth/me", NULL, cookie2, NULL);
+    TEST_ASSERT_EQUAL_INT(200, r.status);
+    cJSON_Delete(r.json);
+}
+
+static void test_auth_validation_and_origin(void)
+{
+    const struct { const char *body; const char *field; } bad[] = {
+        {REG("sem-arroba", "senha-longa-1"), "email"},
+        {REG("a@b@c", "senha-longa-1"), "email"},
+        {REG("x@y.z", "curta"), "password"},
+        {"{\"email\":\"x@y.z\",\"password\":\"senha-longa-1\",\"display_name\":\"\"}", "display_name"},
+    };
+    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+        Res r = call_auth("POST", "/api/auth/register", bad[i].body, NULL, NULL);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(400, r.status, bad[i].body);
+        TEST_ASSERT_EQUAL_STRING_MESSAGE(bad[i].field, error_field(&r), bad[i].body);
+        cJSON_Delete(r.json);
+    }
+    ApiRequest req = {.method = "POST", .path = "/api/auth/login", .content_type = "application/json",
+                      .body = LOGIN("a@b.c", "x"), .body_len = strlen(LOGIN("a@b.c", "x")),
+                      .host = "localhost:8080", .origin = "https://evil.example"};
+    Res r = call_full(&req);
+    TEST_ASSERT_EQUAL_INT(403, r.status);
+    TEST_ASSERT_EQUAL_STRING("csrf_failed", error_code(&r));
+    cJSON_Delete(r.json);
+    req.origin = NULL;
+    req.sec_fetch_site = "cross-site";
+    r = call_full(&req);
+    TEST_ASSERT_EQUAL_INT(403, r.status);
+    cJSON_Delete(r.json);
+    /* Cookie forjado ou malformado: 401. */
+    r = call_auth("GET", "/api/auth/me", NULL, "algedi_session=AAAA; outro=1", NULL);
+    TEST_ASSERT_EQUAL_INT(401, r.status);
+    cJSON_Delete(r.json);
+}
+
+static void test_login_limiter(void)
+{
+    /* Conta inexistente e existente se comportam igual: 5 falhas livres,
+       depois 429 com retry_after_sec. */
+    const char *emails[] = {LOGIN("ninguem@example.com", "errada-errada"), LOGIN("ana@example.com", "errada-errada")};
+    for (int e = 0; e < 2; e++) {
+        for (int i = 0; i < 5; i++) {
+            Res r = call_auth("POST", "/api/auth/login", emails[e], NULL, NULL);
+            TEST_ASSERT_EQUAL_INT(401, r.status);
+            cJSON_Delete(r.json);
+        }
+        Res r = call_auth("POST", "/api/auth/login", emails[e], NULL, NULL);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(429, r.status, emails[e]);
+        const cJSON *ra = cJSON_GetObjectItem(cJSON_GetObjectItem(r.json, "error"), "retry_after_sec");
+        TEST_ASSERT_TRUE(cJSON_IsNumber(ra) && ra->valueint >= 1);
+        cJSON_Delete(r.json);
+    }
+}
+
+static void test_register_limiter(void)
+{
+    /* 3 tentativas por e-mail (mesmo com erro de e-mail já usado); a 4ª: 429. */
+    for (int i = 0; i < 3; i++) {
+        Res r = call_auth("POST", "/api/auth/register", REG("limite@example.com", "senha-longa-1"), NULL, NULL);
+        TEST_ASSERT_EQUAL_INT(i == 0 ? 201 : 409, r.status);
+        cJSON_Delete(r.json);
+    }
+    Res r = call_auth("POST", "/api/auth/register", REG("limite@example.com", "senha-longa-1"), NULL, NULL);
+    TEST_ASSERT_EQUAL_INT(429, r.status);
+    TEST_ASSERT_EQUAL_STRING("too_many_attempts", error_code(&r));
+    cJSON_Delete(r.json);
+    /* Logout sem cookie: 204 sem Set-Cookie. */
+    r = call_auth("POST", "/api/auth/logout", NULL, NULL, NULL);
+    TEST_ASSERT_EQUAL_INT(204, r.status);
+    TEST_ASSERT_EQUAL_STRING("", last.headers);
+    cJSON_Delete(r.json);
+}
+
 static void test_not_found(void)
 {
     Res r = call("GET", "/api/charts/compute", NULL, NULL);
@@ -246,12 +402,26 @@ int main(void)
     fclose(cities);
     fclose(admin1);
     fclose(countries);
+    if (sodium_init() < 0) {
+        return 1;
+    }
+    unlink(DATA_DB);
+    unlink(DATA_DB "-wal");
+    unlink(DATA_DB "-shm");
+    sqlite3 *data = db_open(DATA_DB, err, sizeof err);
+    if (data == NULL || !db_migrate(data, err, sizeof err)) {
+        fprintf(stderr, "data.db: %s\n", err);
+        return 1;
+    }
+    db_close(data);
     if (astro_init(ALGEDI_TEST_ROOT "/ephe", err, sizeof err) != ASTRO_OK) {
         fprintf(stderr, "astro_init: %s\n", err);
         return 1;
     }
     ApiOptions o = {.zoneinfo_dir = ALGEDI_TEST_ROOT "/zoneinfo", .geo_db = GEO_DB, .source_url = "",
-                    .max_pending_compute = 4, .geo_connections = 2};
+                    .max_pending_compute = 4, .geo_connections = 2, .data_db = DATA_DB,
+                    .data_connections = 2, .session_days = 30, .argon2_opslimit = 1,
+                    .argon2_memlimit_mb = 8, .login_max_failures = 5, .login_window_minutes = 15};
     api = api_create(&o, err, sizeof err);
     if (api == NULL) {
         fprintf(stderr, "api_create: %s\n", err);
@@ -265,6 +435,10 @@ int main(void)
     RUN_TEST(test_time_resolve);
     RUN_TEST(test_geo_search);
     RUN_TEST(test_not_found);
+    RUN_TEST(test_auth_flow);
+    RUN_TEST(test_auth_validation_and_origin);
+    RUN_TEST(test_login_limiter);
+    RUN_TEST(test_register_limiter);
     int rc = UNITY_END();
     api_destroy(api);
     astro_shutdown();
