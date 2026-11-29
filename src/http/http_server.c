@@ -357,6 +357,7 @@ HttpServer *http_server_start(const HttpServerOptions *opts, char *err, size_t e
         "enable_keep_alive", "yes",
         "enable_directory_listing", "no",
         "static_file_max_age", "0",
+        "extra_mime_types", ".mjs=text/javascript", /* módulos ES vendorizados (DOMPurify) */
         /* Inclusive nas respostas do próprio CivetWeb (304, erros). */
         "additional_header", SECURITY_HEADERS,
         NULL, NULL,

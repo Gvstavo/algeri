@@ -26,3 +26,14 @@ function append(el, children) {
     else el.append(c instanceof Node ? c : document.createTextNode(String(c)));
   }
 }
+
+// Trava o botão enquanto fn() roda (evita envio duplo por duplo clique).
+export async function withBusy(button, fn) {
+  if (button.disabled) return undefined;
+  button.disabled = true;
+  try {
+    return await fn();
+  } finally {
+    button.disabled = false;
+  }
+}

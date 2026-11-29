@@ -13,6 +13,20 @@ export function parseOffset(text) {
   return m[1] === "-" ? -sec : sec;
 }
 
+// Segundos → "±HH:MM" (inverso de parseOffset; segundos descartados).
+export function formatOffset(sec) {
+  const a = Math.abs(sec);
+  const hh = String(Math.floor(a / 3600)).padStart(2, "0");
+  const mm = String(Math.floor((a % 3600) / 60)).padStart(2, "0");
+  return `${sec < 0 ? "-" : "+"}${hh}:${mm}`;
+}
+
+// "AAAA-MM-DD" + "HH:MM[:SS]" → "DD/MM/AAAA HH:MM".
+export function formatBirthLocal(date, time) {
+  const [y, m, d] = date.split("-");
+  return `${d}/${m}/${y} ${time.slice(0, 5)}`;
+}
+
 // Orbe em graus → "1°33′" (arredondado ao minuto).
 export function orb(deg) {
   const total = Math.round(deg * 60);

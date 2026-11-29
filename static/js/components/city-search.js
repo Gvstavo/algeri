@@ -14,6 +14,12 @@ class CitySearch extends HTMLElement {
     return this.#city;
   }
 
+  // Pré-seleção (edição de mapa salvo): { id, name, latitude, longitude, tz_id }.
+  set value(city) {
+    this.#city = city;
+    if (this.input) this.input.value = city ? city.name : "";
+  }
+
   connectedCallback() {
     if (this.input) return;
     const id = `city-${++seq}`;
@@ -25,6 +31,7 @@ class CitySearch extends HTMLElement {
     this.list = h("ul", { id: `${id}-list`, role: "listbox", class: "city-list", hidden: true });
     this.status = h("p", { class: "muted small", "aria-live": "polite" });
     this.append(h("label", { for: id }, "Cidade de nascimento"), this.input, this.list, this.status);
+    if (this.#city) this.input.value = this.#city.name;
     this.input.addEventListener("input", () => this.#schedule());
     this.input.addEventListener("keydown", (e) => this.#keys(e));
   }

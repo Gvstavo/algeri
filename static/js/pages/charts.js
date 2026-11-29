@@ -1,0 +1,126 @@
+// Mapas salvos: lista (/mapas), novo (/mapas/novo), ver (/mapas/{id}) e
+// editar (/mapas/{id}/editar).
+import { h, withBusy } from "../dom.js";
+import { charts } from "../api.js";
+import { navigate } from "../router.js";
+import { currentSettings, requireLogin } from "../session.js";
+import { birthForm } from "../components/birth-form.js";
+import { notesPanel } from "../components/notes-panel.js";
+import { chartView } from "./chart.js";
+import { formatBirthLocal, formatOffset } from "../time-format.js";
+
+const fail = (outlet, signal, e) => signal.aborted || outlet.append(h("p", { class: "error", role: "alert" },
+  e.status === 404 ? "Mapa não encontrado." : e.message));
+
+export function renderChartList(outlet, _params, signal) {
+  if (!requireLogin(outlet, "Meus mapas")) return;
+  document.title = "Algedi · meus mapas";
+  const search = h("input", { id: "chart-q", type: "search", maxlength: 200, placeholder: "Buscar pelo nome" });
+  const body = h("tbody", {});
+  const status = h("p", { class: "muted", "aria-live": "polite" });
+  const more = h("button", { type: "button", class: "ghost", hidden: true }, "Carregar mais");
+  let cursor = null;
+  let reqSeq = 0;
+
+  async function load(reset) {
+    const mine = ++reqSeq;
+    if (reset) cursor = null;
+    try {
+      const page = await charts.list({ q: search.value.trim(), cursor });
+      if (mine !== reqSeq || signal.aborted) return;
+      if (reset) body.replaceChildren();
+      body.append(...page.charts.map((c) => {
+        const [d, t] = c.birth_local.split("T");
+        return h("tr", {}, h("td", {}, h("a", { href: `/mapas/${c.id}` }, c.name)),
+          h("td", { class: "num" }, formatBirthLocal(d, t)), h("td", {}, c.place_name));
+      }));
+      cursor = page.next_cursor;
+      more.hidden = !cursor;
+      status.textContent = body.childElementCount ? "" : search.value.trim() ? "Nenhum mapa com esse nome." : "Nenhum mapa salvo ainda.";
+    } catch (e) {
+      if (mine === reqSeq) status.textContent = e.message;
+    }
+  }
+  let timer = 0;
+  search.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => load(true), 250); });
+  signal.addEventListener("abort", () => clearTimeout(timer));
+  more.addEventListener("click", () => withBusy(more, () => load(false)));
+  outlet.append(
+    h("div", { class: "page-head" }, h("h1", {}, "Meus mapas"), h("a", { class: "button primary", href: "/mapas/novo" }, "Novo mapa")),
+    h("label", { for: "chart-q" }, "Buscar"), search,
+    h("table", { class: "data list" }, h("caption", { class: "visually-hidden" }, "Mapas salvos"),
+      h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Nome"), h("th", { scope: "col" }, "Nascimento"),
+        h("th", { scope: "col" }, "Local"))), body),
+    status, more);
+  load(true);
+}
+
+export function renderChartNew(outlet) {
+  if (!requireLogin(outlet, "Novo mapa")) return;
+  document.title = "Algedi · novo mapa";
+  outlet.append(birthForm({
+    title: "Novo mapa", submitLabel: "Salvar mapa", withName: true, defaults: currentSettings(),
+    async onSubmit(birth, name) {
+      const saved = await charts.create(name, birth);
+      navigate(`/mapas/${saved.id}`, { replace: true });
+    },
+  }));
+}
+
+export function renderChartEdit(outlet, { id }, signal) {
+  if (!requireLogin(outlet, "Editar mapa")) return;
+  document.title = "Algedi · editar mapa";
+  charts.get(id).then((c) => {
+    if (signal.aborted) return;
+    outlet.append(birthForm({
+      title: `Editar “${c.name}”`, submitLabel: "Salvar alterações", withName: true, name: c.name, initial: c.birth,
+      async onSubmit(birth, name) {
+        await charts.update(id, name, birth);
+        navigate(`/mapas/${id}`, { replace: true });
+      },
+    }));
+  }).catch((e) => fail(outlet, signal, e));
+}
+
+export function renderChartShow(outlet, { id }, signal) {
+  if (!requireLogin(outlet, "Mapa")) return;
+  charts.get(id).then((c) => {
+    if (signal.aborted) return;
+    document.title = `Algedi · ${c.name}`;
+    const extra = [];
+    const changed = c.warnings.find((w) => w.code === "tz_offset_changed");
+    if (changed) {
+      const update = h("button", { type: "button", class: "ghost no-print" }, "Recalcular com a tzdata atual");
+      update.addEventListener("click", () => withBusy(update, async () => {
+        try {
+          await charts.update(id, c.name, c.birth); // o PUT resolve de novo com a tzdata atual
+          navigate(`/mapas/${id}`, { replace: true });
+        } catch (e) {
+          update.replaceWith(h("span", { class: "error" }, e.message));
+        }
+      }));
+      extra.push(h("li", {}, `A tzdata atual dá outro offset para esta data (${formatOffset(changed.recalculated_offset_sec)}); `
+        + `o mapa usa o salvo (${formatOffset(c.saved_time.utc_offset_sec)}). `, update));
+    }
+    async function remove() {
+      if (!confirm(`Excluir o mapa "${c.name}" e as notas dele?`)) return;
+      try {
+        await charts.remove(id);
+        navigate("/mapas", { replace: true });
+      } catch (e) {
+        alert(e.message);
+      }
+    }
+    outlet.append(
+      ...chartView({ title: c.name, birth: c.birth, result: c, extraWarnings: extra }),
+      h("div", { class: "actions no-print" },
+        h("a", { class: "button", href: `/mapas/${id}/editar` }, "Editar"),
+        h("button", { type: "button", onclick: () => print() }, "Imprimir"),
+        h("button", { type: "button", class: "danger", onclick: remove }, "Excluir")),
+      notesPanel({
+        heading: "Notas deste mapa",
+        list: (cursor) => charts.notes(id, cursor),
+        create: (title, body) => charts.addNote(id, title, body),
+      }));
+  }).catch((e) => fail(outlet, signal, e));
+}
