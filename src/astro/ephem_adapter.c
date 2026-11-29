@@ -222,3 +222,17 @@ bool ephem_houses(double jd_ut, double lat, double lon, char hsys,
     }
     return true;
 }
+
+static char version_buf[AS_MAXCH];
+static once_flag version_once = ONCE_FLAG_INIT;
+
+static void fill_version(void)
+{
+    swe_version(version_buf); /* só copia a constante: não toca o estado global */
+}
+
+const char *ephem_version(void)
+{
+    call_once(&version_once, fill_version);
+    return version_buf;
+}

@@ -82,8 +82,15 @@ target_include_directories(astro_core PUBLIC src/astro)
 target_link_libraries(astro_core PUBLIC swisseph tzcode)
 algedi_project_target(astro_core)
 
+# Serialização JSON do mapa (formato Chart de docs/api.md), comum ao CLI e
+# ao servidor.
+add_library(chart_json STATIC src/json/chart_json.c)
+target_include_directories(chart_json PUBLIC src/json)
+target_link_libraries(chart_json PUBLIC astro_core cjson)
+algedi_project_target(chart_json)
+
 add_executable(astro_cli cli/main.c)
-target_link_libraries(astro_cli PRIVATE astro_core cjson)
+target_link_libraries(astro_cli PRIVATE astro_core chart_json cjson)
 target_compile_definitions(astro_cli PRIVATE
   ALGEDI_DEFAULT_EPHE_DIR="${CMAKE_SOURCE_DIR}/ephe")
 algedi_project_target(astro_cli)
@@ -100,9 +107,15 @@ target_include_directories(http_server PUBLIC src/http)
 target_link_libraries(http_server PRIVATE civetweb)
 algedi_project_target(http_server)
 
+# Rotas JSON (src/api/): não conhecem o CivetWeb.
+add_library(api STATIC src/api/api.c)
+target_include_directories(api PUBLIC src/api)
+target_link_libraries(api PUBLIC chart_json time_tz geo_repo astro_core cjson)
+algedi_project_target(api)
+
 add_executable(astro_server src/main.c)
 target_link_libraries(astro_server PRIVATE
-  app_config http_server)
+  app_config http_server api)
 algedi_project_target(astro_server)
 
 # Importação do GeoNames (biblioteca, para ser testada) e o executável.
@@ -209,6 +222,15 @@ if(BUILD_TESTING)
     ALGEDI_TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
   algedi_project_target(test_server)
   add_test(NAME test_server COMMAND test_server)
+
+  add_executable(test_api tests/unit/test_api.c)
+  target_link_libraries(test_api PRIVATE api geonames_import unity)
+  target_compile_definitions(test_api PRIVATE
+    ALGEDI_TEST_ROOT="${CMAKE_SOURCE_DIR}"
+    ALGEDI_TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
+  add_dependencies(test_api zoneinfo)
+  algedi_project_target(test_api)
+  add_test(NAME test_api COMMAND test_api)
 
   # Testes do front-end (node:test, sem dependências); só se houver Node.
   find_program(ALGEDI_NODE node)

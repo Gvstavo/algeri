@@ -265,3 +265,24 @@ GeoStatus geo_search(sqlite3 *db, const char *text, int limit, GeoCity *out, int
     }
     return status;
 }
+
+void geo_repo_import_date(sqlite3 *db, char *out, size_t out_len)
+{
+    sqlite3_stmt *stmt;
+    if (out_len == 0) {
+        return;
+    }
+    out[0] = '\0';
+    if (db == NULL ||
+        sqlite3_prepare_v2(db, "SELECT value FROM meta WHERE key = 'imported_at'", -1, &stmt, NULL) !=
+            SQLITE_OK) {
+        return;
+    }
+    if (sqlite3_step(stmt) == SQLITE_ROW) {
+        const char *v = (const char *)sqlite3_column_text(stmt, 0);
+        if (v != NULL) {
+            snprintf(out, out_len, "%.10s", v);
+        }
+    }
+    sqlite3_finalize(stmt);
+}

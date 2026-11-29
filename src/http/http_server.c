@@ -8,6 +8,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <threads.h>
+#include <time.h>
 
 #include "civetweb.h"
 
@@ -25,6 +26,8 @@ static const char SECURITY_HEADERS[] =
 
 struct HttpServer {
     struct mg_context *ctx;
+    HttpApiHandler api_handler;
+    void *api_user;
     bool serve_static;
     char static_root[PATH_MAX]; /* realpath de static_dir */
     char index_path[PATH_MAX];
@@ -63,6 +66,12 @@ static void send_api_not_found(struct mg_connection *conn)
 {
     send_body(conn, 404, "application/json; charset=utf-8",
               "{\"error\":{\"code\":\"not_found\",\"message\":\"Recurso não encontrado.\"}}", NULL);
+}
+
+static void send_api_internal(struct mg_connection *conn)
+{
+    send_body(conn, 500, "application/json; charset=utf-8",
+              "{\"error\":{\"code\":\"internal\",\"message\":\"Erro interno.\"}}", NULL);
 }
 
 static void send_not_found(struct mg_connection *conn)
@@ -150,6 +159,91 @@ static bool gz_sibling_is_safe(const HttpServer *srv, const char *path)
            real[root_len] == '/' && stat(real, &st) == 0 && S_ISREG(st.st_mode);
 }
 
+/* Prazo total para receber o corpo (contra envio a conta-gotas). */
+#define BODY_DEADLINE_SEC 10
+
+/* Lê o corpo (até HTTP_MAX_BODY). 0: ok; -1: grande demais; -2: sem memória;
+   -3: erro, prazo estourado ou corpo incompleto. */
+static int read_body(struct mg_connection *conn, char **out, size_t *len)
+{
+    const struct mg_request_info *ri = mg_get_request_info(conn);
+    *out = NULL;
+    *len = 0;
+    if (ri->content_length > HTTP_MAX_BODY) {
+        return -1;
+    }
+    if (ri->content_length == 0) {
+        return 0;
+    }
+    /* Tamanho conhecido: só o necessário; desconhecido (chunked): o máximo. */
+    size_t cap = ri->content_length > 0 ? (size_t)ri->content_length : HTTP_MAX_BODY + 1;
+    char *buf = malloc(cap + 1);
+    if (buf == NULL) {
+        return -2;
+    }
+    time_t start = time(NULL);
+    size_t got = 0;
+    int r = 0;
+    while (got < cap && (r = mg_read(conn, buf + got, cap - got)) > 0) {
+        got += (size_t)r;
+        if (time(NULL) - start > BODY_DEADLINE_SEC) {
+            r = -1;
+            break;
+        }
+    }
+    if (got > HTTP_MAX_BODY) {
+        free(buf);
+        return -1;
+    }
+    if (r < 0 || (ri->content_length > 0 && got < cap)) {
+        free(buf);
+        return -3;
+    }
+    buf[got] = '\0';
+    *out = buf;
+    *len = got;
+    return 0;
+}
+
+static int handle_api(const HttpServer *srv, struct mg_connection *conn, const char *path)
+{
+    const struct mg_request_info *ri = mg_get_request_info(conn);
+    char *body;
+    size_t len;
+    int rb = read_body(conn, &body, &len);
+    if (rb == -1) {
+        send_body(conn, 413, "application/json; charset=utf-8",
+                  "{\"error\":{\"code\":\"body_too_large\",\"message\":\"Corpo grande demais.\"}}",
+                  "Connection: close\r\n");
+        return 413;
+    }
+    if (rb == -3) {
+        send_body(conn, 400, "application/json; charset=utf-8",
+                  "{\"error\":{\"code\":\"invalid_json\",\"message\":\"Corpo incompleto.\"}}",
+                  "Connection: close\r\n");
+        return 400;
+    }
+    if (rb < 0) {
+        send_api_internal(conn);
+        return 500;
+    }
+    HttpApiRequest req = {
+        .method = ri->request_method, .path = path, .query = ri->query_string,
+        .content_type = mg_get_header(conn, "Content-Type"),
+        .body = len ? body : NULL, .body_len = len,
+    };
+    HttpApiResponse res = {0};
+    srv->api_handler(srv->api_user, &req, &res);
+    free(body);
+    if (res.body == NULL) {
+        send_api_internal(conn);
+        return 500;
+    }
+    send_body(conn, res.status, "application/json; charset=utf-8", res.body, NULL);
+    free(res.body);
+    return res.status;
+}
+
 static int handle_request(struct mg_connection *conn, void *data)
 {
     const HttpServer *srv = data;
@@ -162,7 +256,10 @@ static int handle_request(struct mg_connection *conn, void *data)
     bool is_api = strncmp(uri, "/api/", 5) == 0 || strcmp(uri, "/api") == 0;
 
     if (is_api) {
-        send_api_not_found(conn); /* fase 6b */
+        if (srv->api_handler) {
+            return handle_api(srv, conn, uri);
+        }
+        send_api_not_found(conn);
         return 404;
     }
     if (strcmp(ri->request_method, "GET") != 0 && strcmp(ri->request_method, "HEAD") != 0) {
@@ -207,6 +304,8 @@ HttpServer *http_server_start(const HttpServerOptions *opts, char *err, size_t e
         return NULL;
     }
     srv->serve_static = opts->serve_static;
+    srv->api_handler = opts->api_handler;
+    srv->api_user = opts->api_user;
     if (opts->serve_static) {
         struct stat st;
         if (realpath(opts->static_dir, srv->static_root) == NULL ||

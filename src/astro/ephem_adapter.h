@@ -48,6 +48,9 @@ bool ephem_init(const char *ephe_path, char *err, size_t err_len);
 /* Fecha arquivos, libera caches e marca o adaptador como não inicializado. */
 void ephem_shutdown(void);
 
+/* Versão da Swiss Ephemeris compilada. */
+const char *ephem_version(void);
+
 /*
  * Adquire o mutex. Devolve false (sem o mutex) se o adaptador não estiver
  * inicializado.

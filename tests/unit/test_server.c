@@ -20,6 +20,38 @@
 static HttpServer *srv;
 static int port;
 
+/* Handler de teste: ecoa o método, o caminho e o tamanho do corpo. */
+static void echo_api(void *user, const HttpApiRequest *req, HttpApiResponse *res)
+{
+    (void)user;
+    char buf[256];
+    snprintf(buf, sizeof buf, "{\"m\":\"%s\",\"p\":\"%s\",\"n\":%zu}", req->method, req->path,
+             req->body_len);
+    res->status = 201;
+    res->body = strdup(buf);
+}
+
+/* Envia uma requisição crua e devolve o status. */
+static int raw_request(const char *raw, char *resp, size_t resp_len)
+{
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in addr = {.sin_family = AF_INET, .sin_port = htons((uint16_t)port)};
+    inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+    TEST_ASSERT_EQUAL_INT(0, connect(fd, (struct sockaddr *)&addr, sizeof addr));
+    size_t len = strlen(raw);
+    TEST_ASSERT_EQUAL_INT((int)len, (int)write(fd, raw, len));
+    size_t got = 0;
+    ssize_t r;
+    while (got < resp_len - 1 && (r = read(fd, resp + got, resp_len - 1 - got)) > 0) {
+        got += (size_t)r;
+    }
+    resp[got] = '\0';
+    close(fd);
+    int status = 0;
+    sscanf(resp, "HTTP/1.%*d %d", &status);
+    return status;
+}
+
 void setUp(void) {}
 void tearDown(void) {}
 
@@ -135,10 +167,16 @@ static void test_static_and_spa(void)
 static void test_api_and_methods(void)
 {
     char body[4096];
-    TEST_ASSERT_EQUAL_INT(404, request("GET", "/api/meta", body, sizeof body));
-    TEST_ASSERT_NOT_NULL(strstr(body, "\"not_found\""));
-    TEST_ASSERT_EQUAL_INT(404, request("POST", "/api/charts/compute", body, sizeof body));
-    TEST_ASSERT_NOT_NULL(strstr(body, "\"not_found\""));
+    TEST_ASSERT_EQUAL_INT(201, request("GET", "/api/meta", body, sizeof body));
+    TEST_ASSERT_NOT_NULL(strstr(body, "\"p\":\"/api/meta\""));
+    char resp[4096];
+    TEST_ASSERT_EQUAL_INT(201, raw_request("POST /api/charts/compute HTTP/1.0\r\nContent-Type: "
+                                           "application/json\r\nContent-Length: 2\r\n\r\n{}",
+                                           resp, sizeof resp));
+    TEST_ASSERT_NOT_NULL(strstr(resp, "\"n\":2"));
+    TEST_ASSERT_EQUAL_INT(413, raw_request("POST /api/charts/compute HTTP/1.0\r\nContent-Length: "
+                                           "70000\r\n\r\n{}", resp, sizeof resp));
+    TEST_ASSERT_NOT_NULL(strstr(resp, "body_too_large"));
     TEST_ASSERT_EQUAL_INT(405, request("POST", "/", body, sizeof body));
     TEST_ASSERT_EQUAL_INT(405, request("DELETE", "/js/app.js", body, sizeof body));
 }
@@ -190,7 +228,7 @@ int main(void)
 
     char err[256];
     HttpServerOptions o = {.host = "127.0.0.1", .serve_static = true, .static_dir = TMP "/static",
-                           .num_threads = 2};
+                           .num_threads = 2, .api_handler = echo_api};
     for (int attempt = 0; attempt < 20 && srv == NULL; attempt++) {
         port = 20000 + (int)((getpid() * 7 + attempt * 131) % 20000);
         o.port = port;

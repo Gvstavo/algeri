@@ -26,6 +26,11 @@ const char *astro_core_version(void)
     return ALGEDI_VERSION;
 }
 
+const char *astro_ephemeris_version(void)
+{
+    return ephem_version();
+}
+
 double astro_normalize(double degrees)
 {
     double r = fmod(degrees, 360.0);

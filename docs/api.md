@@ -163,7 +163,9 @@ com `"time": TimeResolution` dentro de `error`. O front-end mostra as duas
 opções e reenvia com `fold`.
 
 Os cálculos passam por um mutex global (Swiss Ephemeris). A espera pelo
-cálculo tem prazo; acima dele, ou com a fila cheia, a resposta é 503 `busy`.
+cálculo é limitada: com mais de 6 cálculos simultâneos (as threads do
+servidor menos 2, que ficam para geo, meta e estáticos), a resposta é 503
+`busy`.
 O limite por IP chega com o nginx (fase 3).
 
 ### `GET /api/charts` (login)

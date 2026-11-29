@@ -2,9 +2,10 @@
  * http_server: servidor HTTP (CivetWeb). Nenhum tipo ou header do CivetWeb
  * sai de src/http/ (decisão 0001).
  *
- * Fase 6a: arquivos estáticos e fallback da SPA. Fora de /api, um caminho
- * sem arquivo correspondente e sem extensão devolve o index.html; com
- * extensão (".js", ".png"...), 404. Em /api, 404 JSON até a fase 6b.
+ * Arquivos estáticos e fallback da SPA: fora de /api, um caminho sem
+ * arquivo correspondente e sem extensão devolve o index.html; com extensão
+ * (".js", ".png"...), 404. Em /api, a requisição (corpo até
+ * HTTP_MAX_BODY bytes) vai para o api_handler.
  */
 #ifndef ALGEDI_HTTP_SERVER_H
 #define ALGEDI_HTTP_SERVER_H
@@ -14,12 +15,32 @@
 
 typedef struct HttpServer HttpServer;
 
+#define HTTP_MAX_BODY (64 * 1024)
+
+typedef struct {
+    const char *method;
+    const char *path;         /* decodificado, sem query */
+    const char *query;        /* bruto ou NULL */
+    const char *content_type; /* ou NULL */
+    const char *body;         /* ou NULL */
+    size_t body_len;
+} HttpApiRequest;
+
+typedef struct {
+    int status;
+    char *body; /* JSON alocado com malloc; o servidor libera */
+} HttpApiResponse;
+
+typedef void (*HttpApiHandler)(void *user, const HttpApiRequest *req, HttpApiResponse *res);
+
 typedef struct {
     const char *host;        /* endereço de escuta (ex.: 127.0.0.1) */
     int port;                /* 1..65535 */
     bool serve_static;       /* false em prod (o nginx serve static/) */
     const char *static_dir;  /* absoluto; obrigatório se serve_static */
     int num_threads;         /* 0 = padrão (8) */
+    HttpApiHandler api_handler; /* NULL: /api responde 404 */
+    void *api_user;
 } HttpServerOptions;
 
 /* Inicia o servidor. NULL em falha (err: diagnóstico para o operador). */

@@ -1,5 +1,5 @@
 /*
- * astro_server: lê a configuração e serve o front-end (fase 6a).
+ * astro_server: lê a configuração e serve o front-end e as rotas JSON.
  * Uso: astro_server [--config ARQUIVO] [--root PASTA]
  *   --config  padrão: config/dev.ini (relativo à raiz)
  *   --root    raiz do projeto; padrão: diretório atual
@@ -13,8 +13,23 @@
 #include <string.h>
 #include <pthread.h>
 
+#include "api.h"
+#include "astro_core.h"
 #include "config.h"
 #include "http_server.h"
+
+/* Liga o servidor HTTP (que não conhece a api) às rotas da api. */
+static void api_adapter(void *user, const HttpApiRequest *req, HttpApiResponse *res)
+{
+    ApiRequest r = {
+        .method = req->method, .path = req->path, .query = req->query,
+        .content_type = req->content_type, .body = req->body, .body_len = req->body_len,
+    };
+    ApiResponse out;
+    api_handle(user, &r, &out);
+    res->status = out.status;
+    res->body = out.body; /* malloc: o servidor libera */
+}
 
 static int usage(void)
 {
@@ -66,13 +81,33 @@ int main(int argc, char **argv)
     pthread_sigmask(SIG_BLOCK, &stop_signals, NULL);
     signal(SIGPIPE, SIG_IGN);
 
+    char astro_err[ASTRO_ERR_LEN] = "";
+    if (astro_init(cfg.ephe, astro_err, sizeof astro_err) != ASTRO_OK) {
+        fprintf(stderr, "astro_server: efemérides: %s\n", astro_err);
+        return 1;
+    }
+    enum { THREADS = 8 };
+    ApiOptions api_opts = {
+        .zoneinfo_dir = cfg.zoneinfo, .geo_db = cfg.geo_db, .source_url = cfg.source_url,
+        .max_pending_compute = THREADS - 2, .geo_connections = THREADS,
+    };
+    Api *api = api_create(&api_opts, err, sizeof err);
+    if (api == NULL) {
+        fprintf(stderr, "astro_server: %s\n", err);
+        astro_shutdown();
+        return 1;
+    }
+
     HttpServerOptions opts = {
         .host = cfg.host, .port = cfg.port, .serve_static = cfg.serve_static,
-        .static_dir = cfg.static_dir,
+        .static_dir = cfg.static_dir, .num_threads = THREADS,
+        .api_handler = api_adapter, .api_user = api,
     };
     HttpServer *srv = http_server_start(&opts, err, sizeof err);
     if (srv == NULL) {
         fprintf(stderr, "astro_server: %s\n", err);
+        api_destroy(api);
+        astro_shutdown();
         return 1;
     }
     printf("astro_server %s (%s) em http://%s:%d/\n", ALGEDI_VERSION,
@@ -83,5 +118,7 @@ int main(int argc, char **argv)
     sigwait(&stop_signals, &sig);
     printf("astro_server: encerrando\n");
     http_server_stop(srv);
+    api_destroy(api);
+    astro_shutdown();
     return 0;
 }
