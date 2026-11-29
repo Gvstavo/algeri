@@ -1,0 +1,33 @@
+{
+  "error": {
+    "code": "time_gap",
+    "message": "Essa hora não existiu em São Paulo: o relógio foi adiantado à meia-noite (início do horário de verão). Escolha uma das opções.",
+    "time": {
+      "tz_id": "America/Sao_Paulo",
+      "tzdata_version": "2026f",
+      "outcome": "gap",
+      "result": null,
+      "options": [
+        {
+          "utc": "2018-11-04T03:30:00Z",
+          "jd_ut": 2458426.6458333335,
+          "offset_sec": -10800,
+          "is_dst": false,
+          "source": "tzdata",
+          "abbr": "-03",
+          "label": "UTC−03:00"
+        },
+        {
+          "utc": "2018-11-04T02:30:00Z",
+          "jd_ut": 2458426.6041666665,
+          "offset_sec": -7200,
+          "is_dst": true,
+          "source": "tzdata",
+          "abbr": "-02",
+          "label": "UTC−02:00 · horário de verão"
+        }
+      ],
+      "warnings": []
+    }
+  }
+}

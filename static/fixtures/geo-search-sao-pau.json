@@ -1,0 +1,59 @@
+{
+  "cities": [
+    {
+      "id": 3448439,
+      "name": "São Paulo",
+      "admin1": "São Paulo",
+      "country_code": "BR",
+      "country": "Brazil",
+      "latitude": -23.5475,
+      "longitude": -46.63611,
+      "population": 12400232,
+      "tz_id": "America/Sao_Paulo"
+    },
+    {
+      "id": 3662252,
+      "name": "São Paulo de Olivença",
+      "admin1": "Amazonas",
+      "country_code": "BR",
+      "country": "Brazil",
+      "latitude": -3.37833,
+      "longitude": -68.8725,
+      "population": 40073,
+      "tz_id": "America/Manaus"
+    },
+    {
+      "id": 3449121,
+      "name": "São Francisco de Paula",
+      "admin1": "Rio Grande do Sul",
+      "country_code": "BR",
+      "country": "Brazil",
+      "latitude": -29.44806,
+      "longitude": -50.58361,
+      "population": 21893,
+      "tz_id": "America/Sao_Paulo"
+    },
+    {
+      "id": 2734379,
+      "name": "São Paulo de Frades",
+      "admin1": "Coimbra",
+      "country_code": "PT",
+      "country": "Portugal",
+      "latitude": 40.24678,
+      "longitude": -8.39402,
+      "population": 17154,
+      "tz_id": "Europe/Lisbon"
+    },
+    {
+      "id": 3388238,
+      "name": "São Paulo do Potengi",
+      "admin1": "Rio Grande do Norte",
+      "country_code": "BR",
+      "country": "Brazil",
+      "latitude": -5.895,
+      "longitude": -35.76278,
+      "population": 16786,
+      "tz_id": "America/Fortaleza"
+    }
+  ]
+}
