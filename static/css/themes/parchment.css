@@ -1,0 +1,42 @@
+/* Tema "pergaminho" (claro, também usado na impressão). */
+[data-theme="parchment"] {
+  color-scheme: light;
+  --color-bg: #f4ecd8;
+  --color-surface: #fbf6e9;
+  --color-surface-raised: #ffffff;
+  --color-border: #d6c7a3;
+  --color-text: #2b2418;
+  --color-text-muted: #5f5442;
+  --color-accent: #7d5f1c;
+  --color-accent-strong: #5e4612;
+  --color-focus: #7d5f1c;
+  --color-danger: #a1332b;
+
+  --color-fire: #a8332e;   /* carmim/terracota */
+  --color-earth: #4e6b3c;  /* oliva */
+  --color-air: #8a6512;    /* ocre */
+  --color-water: #2c4e9a;  /* cobalto/índigo */
+}
+
+/* Impressão: as cores do pergaminho, com fundos brancos. Manter em sincronia
+   com a regra acima. */
+@media print {
+  :root,
+  [data-theme] {
+    color-scheme: light;
+    --color-bg: #ffffff;
+    --color-surface: #ffffff;
+    --color-surface-raised: #ffffff;
+    --color-border: #d6c7a3;
+    --color-text: #2b2418;
+    --color-text-muted: #5f5442;
+    --color-accent: #7d5f1c;
+    --color-accent-strong: #5e4612;
+    --color-focus: #7d5f1c;
+    --color-danger: #a1332b;
+    --color-fire: #a8332e;
+    --color-earth: #4e6b3c;
+    --color-air: #8a6512;
+    --color-water: #2c4e9a;
+  }
+}
