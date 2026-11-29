@@ -6,6 +6,7 @@
 #ifndef ALGEDI_API_H
 #define ALGEDI_API_H
 
+#include <stdbool.h>
 #include <stddef.h>
 
 typedef struct Api Api;
@@ -18,6 +19,14 @@ typedef struct {
                                  as threads do servidor, para sobrar thread para
                                  geo, meta e estáticos */
     int geo_connections;      /* conexões só leitura no pool (≥ threads do servidor) */
+    const char *data_db;      /* absoluto; já migrado */
+    int data_connections;     /* = threads do servidor */
+    int session_days;
+    int argon2_opslimit;
+    int argon2_memlimit_mb;
+    int login_max_failures;   /* falhas livres antes da espera crescente */
+    int login_window_minutes; /* falhas mais antigas que isso são esquecidas */
+    bool secure_cookies;      /* prod: cookie __Host- com Secure */
 } ApiOptions;
 
 typedef struct {
@@ -27,11 +36,19 @@ typedef struct {
     const char *content_type; /* ou NULL */
     const char *body;         /* ou NULL */
     size_t body_len;
+    const char *cookie;         /* cabeçalhos (ou NULL) */
+    const char *csrf_token;
+    const char *origin;
+    const char *host;
+    const char *sec_fetch_site;
 } ApiRequest;
+
+#define API_HEADERS_MAX 512
 
 typedef struct {
     int status;
-    char *body; /* JSON alocado com malloc: liberar com api_response_free ou free */
+    char *body; /* JSON alocado com malloc ("" em 204): liberar com api_response_free ou free */
+    char headers[API_HEADERS_MAX]; /* linhas extras de cabeçalho ("Set-Cookie: ...\r\n") ou "" */
 } ApiResponse;
 
 /* As efemérides (astro_init) precisam estar inicializadas antes. */

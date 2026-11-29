@@ -65,7 +65,7 @@ static void test_migrate_idempotent(void)
     TEST_ASSERT_TRUE(db_schema_version(db, &v));
     TEST_ASSERT_EQUAL_INT(db_latest_version(), v);
     TEST_ASSERT_TRUE(db_migrate(db, err, sizeof err));
-    TEST_ASSERT_EQUAL_INT(1, scalar("SELECT count(*) FROM schema_version"));
+    TEST_ASSERT_EQUAL_INT(db_latest_version(), scalar("SELECT count(*) FROM schema_version"));
     TEST_ASSERT_EQUAL_INT(1, scalar("PRAGMA foreign_keys"));
     TEST_ASSERT_EQUAL_INT(1, scalar("SELECT journal_mode = 'wal' FROM pragma_journal_mode"));
 }

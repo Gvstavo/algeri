@@ -108,9 +108,20 @@ target_link_libraries(http_server PRIVATE civetweb)
 algedi_project_target(http_server)
 
 # Rotas JSON (src/api/): não conhecem o CivetWeb.
-add_library(api STATIC src/api/api.c)
+# Autenticação: criptografia e regras (src/auth/) e repositório (src/db/repos/).
+add_library(auth STATIC src/auth/auth.c)
+target_include_directories(auth PUBLIC src/auth)
+target_link_libraries(auth PUBLIC PkgConfig::SODIUM)
+algedi_project_target(auth)
+
+add_library(auth_repo STATIC src/db/repos/auth_repo.c)
+target_include_directories(auth_repo PUBLIC src/db/repos)
+target_link_libraries(auth_repo PUBLIC db PRIVATE PkgConfig::SODIUM)
+algedi_project_target(auth_repo)
+
+add_library(api STATIC src/api/api.c src/api/api_auth.c)
 target_include_directories(api PUBLIC src/api)
-target_link_libraries(api PUBLIC chart_json time_tz geo_repo db astro_core cjson)
+target_link_libraries(api PUBLIC chart_json time_tz geo_repo db auth auth_repo astro_core cjson)
 algedi_project_target(api)
 
 add_executable(astro_server src/main.c)
@@ -244,8 +255,13 @@ if(BUILD_TESTING)
   algedi_project_target(test_db)
   add_test(NAME test_db COMMAND test_db)
 
+  add_executable(test_auth tests/unit/test_auth.c)
+  target_link_libraries(test_auth PRIVATE auth unity)
+  algedi_project_target(test_auth)
+  add_test(NAME test_auth COMMAND test_auth)
+
   add_executable(test_api tests/unit/test_api.c)
-  target_link_libraries(test_api PRIVATE api geonames_import unity)
+  target_link_libraries(test_api PRIVATE api geonames_import unity PkgConfig::SODIUM)
   target_compile_definitions(test_api PRIVATE
     ALGEDI_TEST_ROOT="${CMAKE_SOURCE_DIR}"
     ALGEDI_TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")

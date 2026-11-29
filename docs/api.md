@@ -34,7 +34,7 @@ enquanto o servidor não existe (ver "Fixtures", no fim).
   `internal`.
 
 - **Sessão:** cookie `algedi_session` (`__Host-algedi_session` em prod;
-  `HttpOnly`, `Secure` em prod, `SameSite=Lax`, `Path=/`). Token novo a cada
+  `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`). Token novo a cada
   login (sem fixação de sessão), validade de `auth.session_days`; o banco guarda
   só o hash.
 - **CSRF:** toda requisição que altera dados (POST, PUT, PATCH, DELETE) com
@@ -279,7 +279,8 @@ Query: `date`, `time`, `tz_id`, `longitude`, e opcionalmente `mode`,
 - `POST /api/auth/register` → `{"email", "password", "display_name"}`
   (senha com 10–256 caracteres, e-mail até 254, `display_name` 1–100) → 201
   `Me` e cookie de sessão. E-mail já usado: 409 `email_taken`. O cadastro tem
-  limitador próprio em C (por e-mail normalizado e global, 429). A enumeração
+  limitador próprio em C (3 tentativas por e-mail normalizado por hora e 20
+  por minuto no servidor, 429 com `retry_after_sec`). A enumeração
   de e-mails pelo cadastro é um risco aceito até a verificação de e-mail
   (fase 2), quando o cadastro passa a responder 202 genérico.
 - `POST /api/auth/login` → `{"email", "password"}` → 200 `Me` e cookie.
@@ -288,7 +289,8 @@ Query: `date`, `time`, `tz_id`, `longitude`, e opcionalmente `mode`,
   `login_attempts` usa como chave o e-mail normalizado (sem espaços nas
   pontas, minúsculas), exista a conta ou não; o 429 e o `retry_after_sec` se
   comportam igual nos dois casos.
-- `POST /api/auth/logout` → 204 (apaga a sessão e o cookie).
+- `POST /api/auth/logout` → 204 (apaga a sessão e o cookie). Com sessão, exige o
+  `X-CSRF-Token`; sem sessão, só apaga o cookie.
 - `GET /api/auth/me` → 200 `Me`, ou 401.
 
 `Me`: `{"email", "display_name", "created_at", "csrf_token"}`.
