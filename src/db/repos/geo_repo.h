@@ -71,4 +71,7 @@ bool geo_timezone_is_well_formed(const char *tz);
  */
 GeoStatus geo_search(sqlite3 *db, const char *text, int limit, GeoCity *out, int *count);
 
+/* Data da importação (AAAA-MM-DD) gravada pelo import_geonames; "" se não há. */
+void geo_repo_import_date(sqlite3 *db, char *out, size_t out_len);
+
 #endif /* ALGEDI_GEO_REPO_H */

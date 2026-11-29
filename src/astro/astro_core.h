@@ -216,6 +216,9 @@ typedef struct {
 /* Versão do núcleo, como texto (ex.: "0.1.0"). Nunca devolve NULL. */
 const char *astro_core_version(void);
 
+/* Versão da Swiss Ephemeris (ex.: "2.10.04"). */
+const char *astro_ephemeris_version(void);
+
 /*
  * Inicializa o acesso às efemérides. ephe_path é o caminho absoluto da pasta
  * com sepl_18.se1, semo_18.se1 e sefstars.txt. Confere que os arquivos podem
