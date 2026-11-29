@@ -1,5 +1,6 @@
 # Gera um .inc com as migrações SQL como arrays de char (sem depender de
-# aspas e escapes): const char *const migrations[] = {...}.
+# aspas e escapes): const char *const migrations[] = {...}. unsigned char:
+# o SQL tem UTF-8 (bytes acima de 0x7F), que estoura um char com sinal.
 # Uso: cmake -DOUT=... -DSRC_DIR=... -P embed_migrations.cmake
 file(GLOB files "${SRC_DIR}/*.sql")
 list(SORT files)
@@ -22,8 +23,8 @@ foreach(f IN LISTS files)
   endif()
   file(READ "${f}" hex HEX)
   string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," hex "${hex}")
-  string(APPEND body "/* ${base} */\nstatic const char migration_${i}[] = {${hex}0x00};\n")
-  list(APPEND names "migration_${i}")
+  string(APPEND body "/* ${base} */\nstatic const unsigned char migration_${i}[] = {${hex}0x00};\n")
+  list(APPEND names "(const char *)migration_${i}")
 endforeach()
 list(JOIN names ", " joined)
 string(APPEND body "static const char *const migrations[] = {${joined}};\n")
