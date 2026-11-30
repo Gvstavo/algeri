@@ -1,7 +1,7 @@
 // Testes de static/js/time-format.js (node:test).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseOffset, formatOffset, formatBirthLocal, orb } from "../../static/js/time-format.js";
+import { parseOffset, formatOffset, formatBirthLocal, formatTimestamp, formatDateFull, orb } from "../../static/js/time-format.js";
 
 test("parseOffset", () => {
   assert.equal(parseOffset("-03:00"), -10800);
@@ -27,6 +27,16 @@ test("formatOffset", () => {
 });
 
 test("formatBirthLocal", () => {
-  assert.equal(formatBirthLocal("1990-05-15", "10:30:00"), "15/05/1990 10:30");
-  assert.equal(formatBirthLocal("0999-01-02", "07:05"), "02/01/0999 07:05");
+  assert.equal(formatBirthLocal("1990-05-15", "10:30:00"), "15/05/90 10:30");
+  assert.equal(formatBirthLocal("0999-01-02", "07:05"), "02/01/99 07:05");
+});
+
+test("formatTimestamp", () => {
+  const iso = new Date(2026, 10, 9, 8, 5).toISOString();
+  assert.equal(formatTimestamp(iso), "09/11/26 08:05");
+  assert.equal(formatTimestamp(""), "—");
+});
+
+test("formatDateFull", () => {
+  assert.equal(formatDateFull("1890-05-15"), "15/05/1890");
 });

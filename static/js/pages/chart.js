@@ -4,7 +4,7 @@ import { h, withBusy } from "../dom.js";
 import { charts, fixtureMode } from "../api.js";
 import { navigate } from "../router.js";
 import { session } from "../session.js";
-import { formatBirthLocal } from "../time-format.js";
+import { formatBirthLocal, formatDateFull } from "../time-format.js";
 import "../components/astro-wheel.js";
 import { wheelExport } from "../components/wheel-export.js";
 import "../tables/dignity-table.js";
@@ -41,7 +41,7 @@ export function chartView({ title, birth, result, extraWarnings = [] }) {
   return [
     h("header", { class: "chart-head" },
       h("h1", {}, title),
-      h("p", {}, `${place} · ${when} · `,
+      h("p", {}, `${place} · `, h("time", { datetime: birth.date, title: formatDateFull(birth.date) }, when), " · ",
         h("strong", {}, time.result.label), ` · ${sect}`)),
     all.length ? h("ul", { class: "warnings", role: "note" }, all) : null,
     wheelExport(wheel, { title, subtitle }),
