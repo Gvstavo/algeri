@@ -33,6 +33,36 @@ export function formatDateFull(date) {
   return `${d}/${m}/${y}`;
 }
 
+// Faixa aceita pela API (docs/api.md) para a data de nascimento.
+const MIN_DATE = "1800-01-02";
+const MAX_DATE = "2399-12-31";
+
+// "DD/MM/AAAA" → "AAAA-MM-DD"; null se inválida ou fora da faixa.
+export function parseDateBR(text) {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text.trim());
+  if (!m) return null;
+  const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (mo < 1 || mo > 12 || d < 1 || d > new Date(Date.UTC(y, mo, 0)).getUTCDate()) return null;
+  const iso = `${m[3]}-${m[2]}-${m[1]}`;
+  return iso < MIN_DATE || iso > MAX_DATE ? null : iso;
+}
+
+// "HH:MM" (24 h) → "HH:MM:00"; null se inválida.
+export function parseTime24(text) {
+  const m = /^(\d{2}):(\d{2})$/.exec(text.trim());
+  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return null;
+  return `${m[1]}:${m[2]}:00`;
+}
+
+// Máscara de digitação: só algarismos, com o separador nas posições dadas.
+// maskDigits("15051990", "/", [2, 4], 8) → "15/05/1990".
+export function maskDigits(text, sep, cuts, max) {
+  const digits = text.replace(/\D/g, "").slice(0, max);
+  let out = "";
+  for (let i = 0; i < digits.length; i++) out += (cuts.includes(i) ? sep : "") + digits[i];
+  return out;
+}
+
 // Instante ISO 8601 → "DD/MM/AA HH:MM" no fuso do navegador.
 export function formatTimestamp(iso) {
   const t = new Date(iso);
