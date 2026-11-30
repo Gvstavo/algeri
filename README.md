@@ -21,6 +21,15 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
+Atalhos:
+
+```bash
+scripts/run.sh            # compila (Debug) e, sem erros, sobe o servidor
+scripts/run.sh Release    # idem, em build-release/
+scripts/test.sh           # compila (Debug) e roda os testes
+scripts/test.sh -R api    # argumentos extras vão para o ctest
+```
+
 ## Licença
 
 [AGPL-3.0](LICENSE). Licenças das dependências em
