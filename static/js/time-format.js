@@ -1,4 +1,4 @@
-// Formatação e leitura de ângulos e offsets (sem efeitos colaterais: testável
+// Formatação e leitura de ângulos, offsets e datas (sem efeitos colaterais: testável
 // com node --test).
 
 // Limite do offset manual (docs/api.md): ±18 h.
@@ -21,10 +21,24 @@ export function formatOffset(sec) {
   return `${sec < 0 ? "-" : "+"}${hh}:${mm}`;
 }
 
-// "AAAA-MM-DD" + "HH:MM[:SS]" → "DD/MM/AAAA HH:MM".
+// "AAAA-MM-DD" + "HH:MM[:SS]" → "DD/MM/AA HH:MM".
 export function formatBirthLocal(date, time) {
   const [y, m, d] = date.split("-");
-  return `${d}/${m}/${y} ${time.slice(0, 5)}`;
+  return `${d}/${m}/${y.slice(-2)} ${time.slice(0, 5)}`;
+}
+
+// "AAAA-MM-DD" → "DD/MM/AAAA" (dica com o ano completo, que o AA esconde).
+export function formatDateFull(date) {
+  const [y, m, d] = date.split("-");
+  return `${d}/${m}/${y}`;
+}
+
+// Instante ISO 8601 → "DD/MM/AA HH:MM" no fuso do navegador.
+export function formatTimestamp(iso) {
+  const t = new Date(iso);
+  if (Number.isNaN(t.getTime())) return "—";
+  const p = (n) => String(n).padStart(2, "0");
+  return `${p(t.getDate())}/${p(t.getMonth() + 1)}/${p(t.getFullYear() % 100)} ${p(t.getHours())}:${p(t.getMinutes())}`;
 }
 
 // Orbe em graus → "1°33′" (arredondado ao minuto).

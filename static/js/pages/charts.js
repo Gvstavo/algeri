@@ -7,7 +7,7 @@ import { currentSettings, requireLogin } from "../session.js";
 import { birthForm } from "../components/birth-form.js";
 import { notesPanel } from "../components/notes-panel.js";
 import { chartView } from "./chart.js";
-import { formatBirthLocal, formatOffset } from "../time-format.js";
+import { formatBirthLocal, formatDateFull, formatOffset } from "../time-format.js";
 
 const fail = (outlet, signal, e) => signal.aborted || outlet.append(h("p", { class: "error", role: "alert" },
   e.status === 404 ? "Mapa não encontrado." : e.message));
@@ -32,7 +32,7 @@ export function renderChartList(outlet, _params, signal) {
       body.append(...page.charts.map((c) => {
         const [d, t] = c.birth_local.split("T");
         return h("tr", {}, h("td", {}, h("a", { href: `/mapas/${c.id}` }, c.name)),
-          h("td", { class: "num" }, formatBirthLocal(d, t)), h("td", {}, c.place_name));
+          h("td", { class: "num" }, h("time", { datetime: d, title: formatDateFull(d) }, formatBirthLocal(d, t))), h("td", {}, c.place_name));
       }));
       cursor = page.next_cursor;
       more.hidden = !cursor;

@@ -2,6 +2,7 @@
 // com marked e saneado pelo DOMPurify (nunca HTML do usuário sem saneamento).
 import { h, withBusy } from "../dom.js";
 import { notes as notesApi } from "../api.js";
+import { formatTimestamp } from "../time-format.js";
 import { marked } from "../../vendor/marked/marked.esm.js";
 import DOMPurify from "../../vendor/dompurify/purify.es.mjs";
 
@@ -17,7 +18,6 @@ export function renderMarkdown(md) {
   return frag;
 }
 
-const fmtDate = (iso) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 let seq = 0;
 
 function editor({ title = "", body = "", submitLabel, onSave, onCancel }) {
@@ -59,7 +59,7 @@ export function notesPanel({ heading, list, create, showChartLink = false }) {
     const box = h("article", { class: "note" });
     const show = () => box.replaceChildren(
       h("header", {}, h("h3", {}, n.title),
-        h("p", { class: "muted small" }, `Atualizada em ${fmtDate(n.updated_at)}`,
+        h("p", { class: "muted small" }, `Atualizada em ${formatTimestamp(n.updated_at)}`,
           showChartLink && n.chart_id ? [" · ", h("a", { href: `/mapas/${n.chart_id}` }, "ver mapa")] : null)),
       h("div", { class: "prose note-body" }, renderMarkdown(n.body_md)),
       h("div", { class: "actions no-print" },
