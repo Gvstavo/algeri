@@ -117,7 +117,7 @@ export function birthForm({ title, submitLabel, withName = false, name = "", ini
   const form = h("form", { class: "birth-form", novalidate: true }, h("h1", {}, title),
     nameIn && h("div", {}, h("label", { for: id("name") }, "Nome do mapa"), nameIn),
     h("div", { class: "row" }, h("div", {}, h("label", { for: id("date") }, "Data"), date),
-      h("div", {}, h("label", { for: id("time") }, "Hora do relógio (como na certidão)"), time)),
+      h("div", {}, h("label", { for: id("time") }, "Hora do relógio"), time)),
     city, tzOut,
     h("details", {}, h("summary", {}, "Opções"),
       h("div", { class: "row" }, h("div", {}, h("label", { for: id("mode") }, "Fuso"), mode),
