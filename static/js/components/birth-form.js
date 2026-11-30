@@ -3,7 +3,7 @@
 import { h } from "../dom.js";
 import { ApiError, resolveTime } from "../api.js";
 import "./city-search.js";
-import { parseOffset, formatOffset } from "../time-format.js";
+import { parseOffset, formatOffset, formatDateFull, parseDateBR, parseTime24, maskDigits } from "../time-format.js";
 
 export const OPTIONAL_PARTS = [
   ["eros", "Eros"], ["necessity", "Necessidade"], ["courage", "Coragem"],
@@ -24,9 +24,23 @@ export function birthForm({ title, submitLabel, withName = false, name = "", ini
   const id = (s) => `${p}-${s}`;
   const opts = initial?.options ?? { node_type: defaults.node_type, parts: defaults.default_parts, moieties: defaults.moieties };
   const nameIn = withName ? h("input", { id: id("name"), type: "text", required: true, maxlength: 200, value: name }) : null;
-  const date = h("input", { id: id("date"), type: "date", required: true, min: "1800-01-02", max: "2399-12-31",
-    value: initial?.date ?? "" });
-  const time = h("input", { id: id("time"), type: "time", step: 1, required: true, value: initial?.time ?? "" });
+  // Campos de texto com máscara: o seletor nativo segue o idioma do navegador.
+  const date = h("input", { id: id("date"), type: "text", inputmode: "numeric", autocomplete: "off", required: true,
+    placeholder: "DD/MM/AAAA", maxlength: 10, value: initial?.date ? formatDateFull(initial.date) : "" });
+  const time = h("input", { id: id("time"), type: "text", inputmode: "numeric", autocomplete: "off", required: true,
+    placeholder: "HH:MM", maxlength: 5, value: initial?.time?.slice(0, 5) ?? "" });
+  // Reformata a cada inserção e devolve o cursor para depois do mesmo número de algarismos.
+  const mask = (el, sep, cuts, max) => el.addEventListener("input", (e) => {
+    if (e.inputType?.startsWith("delete")) return;
+    const before = el.value.slice(0, el.selectionStart ?? el.value.length).replace(/\D/g, "").length;
+    el.value = maskDigits(el.value, sep, cuts, max);
+    let pos = 0;
+    for (let n = 0; pos < el.value.length && n < before; pos++) if (/\d/.test(el.value[pos])) n++;
+    if (el.value[pos] === sep) pos++;
+    el.setSelectionRange(pos, pos);
+  });
+  mask(date, "/", [2, 4], 8);
+  mask(time, ":", [2], 4);
   const city = h("city-search", {});
   if (initial?.place) {
     const pl = initial.place;
@@ -51,8 +65,9 @@ export function birthForm({ title, submitLabel, withName = false, name = "", ini
   const birth = () => {
     const c = city.value;
     return {
-      date: date.value,
-      time: time.value.length === 5 ? `${time.value}:00` : time.value,
+      date: parseDateBR(date.value) ?? "",
+      // Hora intocada de um mapa salvo mantém os segundos que o campo HH:MM não mostra.
+      time: initial?.time?.startsWith(time.value) && time.value.length === 5 ? initial.time : parseTime24(time.value) ?? "",
       place: c && { city_id: c.id, name: c.name, latitude: c.latitude, longitude: c.longitude, tz_id: c.tz_id },
       time_zone: { mode: mode.value, fold, manual_offset_sec: mode.value === "manual" ? parseOffset(offset.value) : null },
       options: {
@@ -117,7 +132,8 @@ export function birthForm({ title, submitLabel, withName = false, name = "", ini
     error.textContent = "";
     const b = birth();
     if (nameIn && !nameIn.value.trim()) return void (error.textContent = "Dê um nome ao mapa.");
-    if (!b.date || !b.time) return void (error.textContent = "Informe a data e a hora.");
+    if (!b.date) return void (error.textContent = date.value ? "Data inválida (use DD/MM/AAAA, de 1800 a 2399)." : "Informe a data.");
+    if (!b.time) return void (error.textContent = time.value ? "Hora inválida (use HH:MM, 24 h)." : "Informe a hora.");
     if (!b.place) return void (error.textContent = "Escolha a cidade na lista.");
     if (b.time_zone.mode === "manual" && b.time_zone.manual_offset_sec === null) {
       return void (error.textContent = "Offset manual inválido (use ±HH:MM).");
