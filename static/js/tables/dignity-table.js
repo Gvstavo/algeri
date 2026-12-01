@@ -1,40 +1,56 @@
 // <dignity-table>: regentes da posição de cada planeta (domicílio, exaltação,
-// triplicidade, termo, face e decano), debilidades e pontuação de Lilly.
-// A célula fica destacada (e marcada em texto) quando o planeta é o regente.
+// triplicidade, termo, face e decano), estado (dignidades maiores, júbilo e
+// debilidades) e pontuação de Lilly. A célula fica destacada (e marcada em
+// texto) quando o planeta é o regente. O júbilo é acidental e não pontua.
 import { h } from "../dom.js";
 import { caption, glyphOnly, label, position } from "./format.js";
 
+// [chave, abreviação, nome completo]
 const COLS = [
-  ["domicile", "Domicílio"], ["exaltation", "Exaltação"], ["triplicity", "Triplicidade"],
-  ["term", "Termo"], ["face", "Face"], ["decan", "Decano"],
+  ["domicile", "Dom.", "Domicílio"], ["exaltation", "Exalt.", "Exaltação"],
+  ["triplicity", "Trip.", "Triplicidade"], ["term", "Termo", "Termo (egípcio)"],
+  ["face", "Face", "Face"], ["decan", "Dec.", "Decano"],
 ];
+
+// Marcas do estado: dignidades maiores, júbilo e debilidades.
+function stateTags(p) {
+  const d = p.dignity;
+  const tags = [
+    d.domicile && ["domicílio", "good"],
+    d.exaltation && ["exaltado", "good"],
+    p.joy && [`júbilo (casa ${p.house})`, "good"],
+    d.detriment && ["exílio", "bad"],
+    d.fall && ["queda", "bad"],
+    d.peregrine && ["peregrino", "bad"],
+  ].filter(Boolean);
+  if (!tags.length) return h("span", { class: "muted" }, "—");
+  return h("span", { class: "tags" }, tags.map(([text, kind]) => h("span", { class: `tag ${kind}` }, text)));
+}
 
 class DignityTable extends HTMLElement {
   set chart(chart) {
     const rows = chart.planets.map((p) => {
       const d = p.dignity;
       const cells = COLS.map(([key]) => {
-        const ruler = p.rulers[key];
         const own = key !== "decan" && d[key];
-        return h("td", { class: own ? "own" : "" }, glyphOnly(ruler),
+        return h("td", { class: own ? "own" : "" }, glyphOnly(p.rulers[key]),
           own ? h("span", { class: "visually-hidden" }, " (próprio)") : null);
       });
-      const debility = [d.detriment && "exílio", d.fall && "queda", d.peregrine && "peregrino"]
-        .filter(Boolean).join(", ");
       return h("tr", {},
         h("th", { scope: "row" }, label(p.id)),
-        h("td", {}, position(p.longitude, p.retrograde)),
+        h("td", { class: "nowrap" }, position(p.longitude, p.retrograde)),
         cells,
-        h("td", {}, debility || "—"),
+        h("td", { class: "state" }, stateTags(p)),
         h("td", { class: `num score ${d.score > 0 ? "pos-score" : d.score < 0 ? "neg-score" : ""}` },
           d.score > 0 ? `+${d.score}` : String(d.score)));
     });
-    this.replaceChildren(h("table", { class: "data" },
+    this.replaceChildren(h("table", { class: "data compact" },
       caption("Dignidades essenciais (pontuação de Lilly)"),
       h("thead", {}, h("tr", {},
         h("th", { scope: "col" }, "Planeta"), h("th", { scope: "col" }, "Posição"),
-        COLS.map(([, t]) => h("th", { scope: "col" }, t)),
-        h("th", { scope: "col" }, "Debilidades"), h("th", { scope: "col" }, "Pontos"))),
+        COLS.map(([, short, full]) => h("th", { scope: "col" }, h("abbr", { title: full }, short))),
+        h("th", { scope: "col" }, "Estado"),
+        h("th", { scope: "col" }, h("abbr", { title: "Pontos de Lilly" }, "Pts.")))),
       h("tbody", {}, rows)));
   }
 }

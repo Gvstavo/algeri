@@ -162,6 +162,8 @@ cJSON *chart_json(const ChartInput *in, const ChartResult *r)
         cJSON *body = body_json(&r->planets[p], planet_ids[p]);
         cJSON_AddItemToObject(body, "rulers", rulers_json(&r->planet_rulers[p]));
         cJSON_AddItemToObject(body, "dignity", dignity_json(&r->dignities[p]));
+        cJSON_AddNumberToObject(body, "house", r->houses[p]);
+        cJSON_AddBoolToObject(body, "joy", r->joys[p]);
         cJSON_AddItemToArray(planets, body);
     }
 

@@ -129,7 +129,8 @@ Campos: `input`, `house_system`
 (`placidus` | `equal`), `sect` (`diurnal` | `nocturnal`), `warnings`
 (`["placidus_fallback_equal"]`), `angles` (`asc`, `mc`, `asc_rulers`,
 `mc_rulers`), `cusps` (12), `planets` (7: `id`, `longitude`, `latitude`,
-`speed`, `retrograde`, `sign`, `degree_in_sign`, `rulers`, `dignity`),
+`speed`, `retrograde`, `sign`, `degree_in_sign`, `rulers`, `dignity`,
+`house`, `joy`),
 `nodes` (`north`, `south`: `longitude`, `latitude`, `speed`, `retrograde`,
 `sign`, `degree_in_sign`), `almuten` (`asc`, `mc`, `fortune`: `planets`
 empatados e `score`), `aspects` (`first`, `second`, `type`, `orb`,
@@ -146,7 +147,8 @@ mostra todos.
 `rulers` traz `domicile`, `exaltation` (ou `null`), `triplicity`, `term`,
 `face` e `decan`. `dignity` traz os booleanos `domicile`, `exaltation`,
 `triplicity`, `term`, `face`, `detriment`, `fall`, `peregrine` e o `score`
-de Lilly.
+de Lilly. `house` é a casa do planeta (1..12; 0 só se indeterminada) e `joy` indica se ela é a
+casa do seu júbilo (só informativo, não pontua; decisão 0019).
 
 ## Mapas
 

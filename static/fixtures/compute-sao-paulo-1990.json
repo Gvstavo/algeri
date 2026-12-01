@@ -60,7 +60,9 @@
 				"fall":	false,
 				"peregrine":	true,
 				"score":	-5
-			}
+			},
+			"house":	10,
+			"joy":	false
 		}, {
 			"id":	"moon",
 			"longitude":	297.93461780400582,
@@ -87,7 +89,9 @@
 				"fall":	false,
 				"peregrine":	false,
 				"score":	-5
-			}
+			},
+			"house":	7,
+			"joy":	false
 		}, {
 			"id":	"mercury",
 			"longitude":	38.005089980643575,
@@ -114,7 +118,9 @@
 				"fall":	false,
 				"peregrine":	false,
 				"score":	3
-			}
+			},
+			"house":	10,
+			"joy":	false
 		}, {
 			"id":	"venus",
 			"longitude":	12.88960654175454,
@@ -141,7 +147,9 @@
 				"fall":	false,
 				"peregrine":	false,
 				"score":	-5
-			}
+			},
+			"house":	9,
+			"joy":	false
 		}, {
 			"id":	"mars",
 			"longitude":	348.38026983022951,
@@ -168,7 +176,9 @@
 				"fall":	false,
 				"peregrine":	false,
 				"score":	3
-			}
+			},
+			"house":	8,
+			"joy":	false
 		}, {
 			"id":	"jupiter",
 			"longitude":	99.5535731420342,
@@ -195,7 +205,9 @@
 				"fall":	false,
 				"peregrine":	false,
 				"score":	4
-			}
+			},
+			"house":	12,
+			"joy":	false
 		}, {
 			"id":	"saturn",
 			"longitude":	295.24835061959561,
@@ -222,7 +234,9 @@
 				"fall":	false,
 				"peregrine":	false,
 				"score":	7
-			}
+			},
+			"house":	7,
+			"joy":	false
 		}],
 	"almuten":	{
 		"asc":	{
