@@ -110,10 +110,28 @@ Almuten dignity_almuten(double longitude, bool diurnal)
     return a;
 }
 
+int dignity_house_of(double longitude, const double cusps[12])
+{
+    if (!isfinite(longitude)) {
+        return 0;
+    }
+    for (int h = 0; h < 12; h++) {
+        double start = cusps[h];
+        double span = fmod(cusps[(h + 1) % 12] - start + 360.0, 360.0);
+        double offset = fmod(longitude - start + 360.0, 360.0);
+        if (offset < span) {
+            return h + 1;
+        }
+    }
+    return 0;
+}
+
 void dignity_fill_chart(ChartResult *chart)
 {
     for (int p = 0; p < PLANET_COUNT; p++) {
         double lon = chart->planets[p].longitude;
+        chart->houses[p] = dignity_house_of(lon, chart->cusps);
+        chart->joys[p] = chart->houses[p] == table_joy_house((Planet)p);
         chart->planet_rulers[p] = dignity_rulers_at(lon, chart->diurnal);
         chart->dignities[p] = dignity_of((Planet)p, lon, chart->diurnal);
     }

@@ -174,6 +174,19 @@ static void test_chart_fills_dignities(void)
     TEST_ASSERT_EQUAL_INT(6, r.almuten_asc.score);
 }
 
+static void test_chart_fills_houses_and_joys(void)
+{
+    /* 1981-02-26 00:00 UT, 15,5° S 46,43° O (Placidus, noturno): Vênus na
+       casa 5 e Saturno na 12 estão em júbilo; os demais não (decisão 0019). */
+    ChartResult r = compute_ok(astro_julian_day(1981, 2, 26, 0.0), -15.5, -46.43, NODE_TRUE);
+    TEST_ASSERT_EQUAL(HOUSES_PLACIDUS, r.house_system);
+    const int houses[PLANET_COUNT] = {5, 2, 5, 5, 5, 12, 12};
+    for (int p = 0; p < PLANET_COUNT; p++) {
+        TEST_ASSERT_EQUAL_INT(houses[p], r.houses[p]);
+        TEST_ASSERT_EQUAL(p == PLANET_VENUS || p == PLANET_SATURN, r.joys[p]);
+    }
+}
+
 /* --- Validação e erros --------------------------------------------------- */
 
 static void test_invalid_input(void)
@@ -314,6 +327,7 @@ int main(void)
     RUN_TEST(test_nodes);
     RUN_TEST(test_sect);
     RUN_TEST(test_chart_fills_dignities);
+    RUN_TEST(test_chart_fills_houses_and_joys);
     RUN_TEST(test_invalid_input);
     RUN_TEST(test_period_boundaries);
     RUN_TEST(test_not_initialized);

@@ -1,6 +1,7 @@
 /*
  * Dignidades essenciais, pontuação de Lilly e almuten (uso interno do
- * astro_core). Convenções em docs/decisions/0003.
+ * astro_core), mais casas e júbilos dos planetas. Convenções em
+ * docs/decisions/0003 e 0019.
  */
 #ifndef ALGEDI_DIGNITIES_H
 #define ALGEDI_DIGNITIES_H
@@ -23,7 +24,10 @@ EssentialDignity dignity_of(Planet p, double longitude, bool diurnal);
 /* Almuten do grau (empates incluídos). */
 Almuten dignity_almuten(double longitude, bool diurnal);
 
-/* Preenche dignidades, senhores e almutens de um mapa já calculado. */
+/* Casa (1..12) da longitude entre as cúspides dadas; 0 se não finita. */
+int dignity_house_of(double longitude, const double cusps[12]);
+
+/* Preenche dignidades, senhores, almutens, casas e júbilos de um mapa já calculado. */
 void dignity_fill_chart(ChartResult *chart);
 
 #endif /* ALGEDI_DIGNITIES_H */

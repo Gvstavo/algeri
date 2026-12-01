@@ -195,6 +195,8 @@ typedef struct {
 
     PointRulers planet_rulers[PLANET_COUNT];
     EssentialDignity dignities[PLANET_COUNT];
+    int houses[PLANET_COUNT]; /* casa (1..12) de cada planeta, pelas cúspides */
+    bool joys[PLANET_COUNT];  /* planeta na casa do seu júbilo (acidental, não pontua) */
     PointRulers asc_rulers;
     PointRulers mc_rulers;
     Almuten almuten_asc;

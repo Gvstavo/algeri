@@ -27,6 +27,9 @@ static const int exaltation_sign[PLANET_COUNT] = {
 };
 static const double exaltation_degree[PLANET_COUNT] = {19, 3, 15, 27, 28, 15, 21};
 
+/* Júbilos: casa (1..12) de cada planeta (ordem do enum Planet). */
+static const int joy_house[PLANET_COUNT] = {9, 3, 1, 5, 6, 11, 12};
+
 /* Triplicidade (Ptolomeu/Lilly): regente diurno e noturno por elemento. */
 static const Planet triplicity[4][2] = {
     [ELEMENT_FIRE] = {SU, JU},
@@ -121,6 +124,11 @@ int table_exaltation_sign(Planet p)
 double table_exaltation_degree(Planet p)
 {
     return planet_is_valid(p) ? exaltation_degree[p] : -1.0;
+}
+
+int table_joy_house(Planet p)
+{
+    return planet_is_valid(p) ? joy_house[p] : 0;
 }
 
 Planet table_triplicity_ruler(int sign, bool diurnal)

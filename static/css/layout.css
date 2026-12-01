@@ -52,6 +52,15 @@ table.data thead th { color: var(--color-text-muted); font-weight: 500; }
 table.data td.own { background: color-mix(in srgb, var(--color-accent) 18%, transparent); }
 .pos-score { color: var(--color-earth); font-weight: 600; }
 .neg-score { color: var(--color-fire); font-weight: 600; }
+/* Tabela densa (dignidades): menos respiro, cabeçalhos abreviados, estado em marcas. */
+table.data.compact th, table.data.compact td { padding: var(--space-1) 0.35rem; }
+table.data.compact thead abbr { text-decoration: none; cursor: help; }
+table.data .nowrap, table.data.compact th[scope="row"] { white-space: nowrap; }
+table.data td.state .tags { display: flex; flex-wrap: wrap; gap: 0.2rem; }
+.tag { white-space: nowrap; font-size: 0.85em; padding: 0 0.35rem; border-radius: var(--radius-sm);
+  border: var(--stroke-thin) solid currentColor; }
+.tag.good { color: var(--color-earth); }
+.tag.bad { color: var(--color-fire); }
 .retro { text-decoration: none; color: var(--color-text-muted); }
 .prose { max-width: 42rem; }
 main:focus, main:focus-visible { outline: none; }

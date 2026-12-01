@@ -253,6 +253,37 @@ static void test_invalid_planet(void)
     TEST_ASSERT_EQUAL_INT(0, dignity_of(PLANET_COUNT, at(ARIES, 10), true).score);
 }
 
+/* --- Júbilos e casas (decisão 0019) ------------------------------------ */
+
+static void test_joy_houses(void)
+{
+    const int expected[PLANET_COUNT] = {9, 3, 1, 5, 6, 11, 12};
+    for (int p = 0; p < PLANET_COUNT; p++) {
+        TEST_ASSERT_EQUAL_INT(expected[p], table_joy_house((Planet)p));
+    }
+    TEST_ASSERT_EQUAL_INT(0, table_joy_house(PLANET_NONE));
+}
+
+static void test_house_of(void)
+{
+    /* Casas iguais a partir de 350° (a casa 1 cruza 0° Áries). */
+    double cusps[12];
+    for (int h = 0; h < 12; h++) {
+        cusps[h] = fmod(350.0 + 30.0 * h, 360.0);
+    }
+    TEST_ASSERT_EQUAL_INT(1, dignity_house_of(350.0, cusps));
+    TEST_ASSERT_EQUAL_INT(1, dignity_house_of(5.0, cusps));
+    TEST_ASSERT_EQUAL_INT(2, dignity_house_of(20.0, cusps));
+    TEST_ASSERT_EQUAL_INT(12, dignity_house_of(349.9, cusps));
+    TEST_ASSERT_EQUAL_INT(0, dignity_house_of(NAN, cusps));
+
+    /* Casas desiguais: a cúspide é o início (inclusivo) da casa. */
+    const double unequal[12] = {10, 40, 75, 100, 130, 160, 190, 220, 255, 280, 310, 340};
+    TEST_ASSERT_EQUAL_INT(3, dignity_house_of(75.0, unequal));
+    TEST_ASSERT_EQUAL_INT(2, dignity_house_of(74.9, unequal));
+    TEST_ASSERT_EQUAL_INT(12, dignity_house_of(5.0, unequal));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -273,5 +304,7 @@ int main(void)
     RUN_TEST(test_almuten_ties_are_all_listed);
     RUN_TEST(test_non_finite_longitudes);
     RUN_TEST(test_invalid_planet);
+    RUN_TEST(test_joy_houses);
+    RUN_TEST(test_house_of);
     return UNITY_END();
 }

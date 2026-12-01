@@ -38,6 +38,9 @@ Planet table_exaltation_ruler(int sign);
 int table_exaltation_sign(Planet p);
 double table_exaltation_degree(Planet p);
 
+/* Casa do júbilo do planeta (1..12), ou 0 se p é inválido (decisão 0019). */
+int table_joy_house(Planet p);
+
 /* Regente de triplicidade do signo para a seita (Ptolomeu/Lilly). */
 Planet table_triplicity_ruler(int sign, bool diurnal);
 
