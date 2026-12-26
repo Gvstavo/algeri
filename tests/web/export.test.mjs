@@ -90,3 +90,15 @@ test("rasterização carrega a imagem com URL data permitida pela política do s
     Object.assign(globalThis, original);
   }
 });
+
+test("buildPdf pagina tabelas, repete cabeçalhos e preserva células longas", () => {
+  const rows = Array.from({ length: 90 }, (_, i) => [`Planeta ${i + 1}`, `Registro ${i + 1}`]);
+  rows[0][1] = "Conteúdo longo que deve continuar em outra linha sem perder informação";
+  const pdf = buildPdf({ jpeg: new Uint8Array([0xff, 0xd9]), width: 1, height: 1,
+    sections: [{ title: "Dados", columns: ["Corpo", "Descrição"], widths: [0.7, 0.3], rows }] });
+  const text = new TextDecoder("latin1").decode(pdf);
+  assert.ok((text.match(/\(Corpo\) Tj/g) ?? []).length > 1);
+  assert.ok(text.includes(pdfString("Dados (continuação)")));
+  assert.match(text, /\(Planeta 90\) Tj/);
+  assert.ok(text.includes("informa\\347\\343o"));
+});

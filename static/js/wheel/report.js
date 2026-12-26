@@ -1,4 +1,4 @@
-// Conteúdo textual do relatório, preparado a partir do resultado da API.
+// Dados do relatório em tabelas, preparados a partir do resultado da API.
 import { formatLon, glyphFor } from "../glyphs.js";
 import { formatBirthLocal, orb } from "../time-format.js";
 import { norm } from "./geometry.js";
@@ -10,47 +10,47 @@ const rulers = (r) => r ? ["domicile", "exaltation", "triplicity", "term", "face
 
 export function chartReport({ chart, time, birth, warnings = [] }) {
   const sections = [];
-  const add = (title, lines) => sections.push({ title, lines: lines.length ? lines : ["Nenhum registro."] });
+  const add = (title, columns, rows, widths) => sections.push({ title, columns, rows, widths });
   const result = time.result ?? {};
-  add("Dados do mapa", [
-    `Local: ${birth.place?.name ?? "—"} | Nascimento: ${formatBirthLocal(birth.date, birth.time)}`,
-    `Fuso: ${result.label ?? "—"} | Zona: ${time.tz_id ?? birth.place?.tz_id ?? "—"} | Fonte: ${result.source ?? "—"}`,
-    `Latitude: ${chart.input.latitude}° | Longitude: ${chart.input.longitude}° | Nodos: ${chart.input.node_type === "mean" ? "médios" : "verdadeiros"} | tzdata: ${time.tzdata_version ?? "—"}`,
-    `Casas: ${chart.house_system === "placidus" ? "Placidus" : "Casas Iguais"} | Zodíaco tropical | Mapa ${chart.sect === "diurnal" ? "diurno" : "noturno"}`,
-    ...(warnings.length ? warnings.map((w) => `Aviso: ${w}`) : []),
-  ]);
-  add("Planetas e dignidades", chart.planets.flatMap((p) => {
+  add("Dados do mapa", ["Informação", "Valor"], [
+    ["Local", birth.place?.name ?? "—"], ["Nascimento", formatBirthLocal(birth.date, birth.time)],
+    ["Fuso", result.label ?? "—"], ["Zona", time.tz_id ?? birth.place?.tz_id ?? "—"],
+    ["Fonte / tzdata", `${result.source ?? "—"} / ${time.tzdata_version ?? "—"}`],
+    ["Coordenadas", `${chart.input.latitude}° / ${chart.input.longitude}°`],
+    ["Nodos", chart.input.node_type === "mean" ? "Médios" : "Verdadeiros"],
+    ["Sistema", `${chart.house_system === "placidus" ? "Placidus" : "Casas Iguais"} · Zodíaco tropical · Mapa ${chart.sect === "diurnal" ? "diurno" : "noturno"}`],
+    ...warnings.map((w) => ["Aviso", w]),
+  ], [0.27, 0.73]);
+  add("Planetas e dignidades", ["Planeta", "Posição", "Casa", "Pontos", "Estado"], chart.planets.map((p) => {
     const d = p.dignity;
-    const states = [["domicile", "domicílio"], ["exaltation", "exaltação"], ["triplicity", "triplicidade"],
-      ["term", "termo"], ["face", "face"], ["detriment", "exílio"],
-      ["fall", "queda"], ["peregrine", "peregrino"]].filter(([key]) => d[key]).map(([, label]) => label);
-    if ([1, 4, 7, 10].includes(p.house)) states.push("angular");
-    if (p.joy) states.push("júbilo");
-    return [
-      `${name(p.id)}: ${position(p.longitude)}${p.retrograde ? " R" : ""} | Casa ${p.house} | Pontos: ${d.score} | ${states.join(", ") || "—"}`,
-      `  Regentes (domicílio / exaltação / triplicidade / termo / face / decano): ${rulers(p.rulers)}`,
-      `  Latitude: ${p.latitude.toFixed(4)}° | Velocidade: ${p.speed.toFixed(4)}°/dia`,
-    ];
-  }));
+    const states = [["domicile", "Domicílio"], ["exaltation", "Exaltação"], ["triplicity", "Triplicidade"],
+      ["term", "Termo"], ["face", "Face"], ["detriment", "Exílio"], ["fall", "Queda"], ["peregrine", "Peregrino"]]
+      .filter(([key]) => d[key]).map(([, label]) => label);
+    if ([1, 4, 7, 10].includes(p.house)) states.push("Angular");
+    if (p.joy) states.push("Júbilo");
+    return [name(p.id), `${position(p.longitude)}${p.retrograde ? " R" : ""}`, String(p.house), String(d.score), states.join(", ") || "—"];
+  }), [0.16, 0.23, 0.08, 0.1, 0.43]);
+  add("Posições e regentes", ["Planeta", "Latitude", "Velocidade", "Regentes (dom. / exalt. / trip. / termo / face / decano)"],
+    chart.planets.map((p) => [name(p.id), `${p.latitude.toFixed(4)}°`, `${p.speed.toFixed(4)}°/dia`, rulers(p.rulers)]), [0.15, 0.14, 0.18, 0.53]);
   const { asc, mc } = chart.angles;
-  add("Ângulos, nodos e partes", [
+  add("Ângulos, nodos e partes", ["Ponto", "Posição", "Regentes (dom. / exalt. / trip. / termo / face / decano)"], [
     ...[["ASC", asc, chart.angles.asc_rulers], ["DSC", norm(asc + 180), null], ["MC", mc, chart.angles.mc_rulers], ["IC", norm(mc + 180), null]]
-      .map(([label, lon, r]) => `${label}: ${position(lon)}${r ? ` | Regentes: ${rulers(r)}` : ""}`),
-    ...[["Nodo Norte", chart.nodes.north], ["Nodo Sul", chart.nodes.south]].map(([label, p]) => `${label}: ${position(p.longitude)}${p.retrograde ? " R" : ""}`),
-    ...chart.parts.map((p) => `${name(p.id)}: ${position(p.longitude)}${p.rulers ? ` | Regentes: ${rulers(p.rulers)}` : ""}`),
-  ]);
-  add("Cúspides das casas", chart.cusps.map((lon, i) => `Casa ${i + 1}: ${position(lon)}`));
-  add("Almutens", Object.entries({ asc: "Ascendente", mc: "Meio do Céu", fortune: "Fortuna" }).map(([key, label]) => {
+      .map(([label, lon, r]) => [label, position(lon), rulers(r)]),
+    ...[["Nodo Norte", chart.nodes.north], ["Nodo Sul", chart.nodes.south]].map(([label, p]) => [label, `${position(p.longitude)}${p.retrograde ? " R" : ""}`, "—"]),
+    ...chart.parts.map((p) => [name(p.id), position(p.longitude), rulers(p.rulers)]),
+  ], [0.22, 0.24, 0.54]);
+  add("Cúspides das casas", ["Casa", "Cúspide"], chart.cusps.map((lon, i) => [String(i + 1), position(lon)]), [0.27, 0.73]);
+  add("Almutens", ["Ponto", "Almuten", "Pontos"], Object.entries({ asc: "Ascendente", mc: "Meio do Céu", fortune: "Fortuna" }).map(([key, label]) => {
     const a = chart.almuten[key];
-    return `${label}: ${a.planets.map(name).join(", ")} | Pontos: ${a.score}`;
-  }));
-  add("Aspectos", [...chart.aspects].sort((a, b) => a.orb - b.orb).map((a) =>
-    `${name(a.first)} - ${name(a.type)} - ${name(a.second)} | Orbe: ${orb(a.orb)} | ${a.applying ? "aplicativo" : "separativo"}`));
-  add("Estrelas fixas em conjunção", [...chart.star_conjunctions].sort((a, b) => a.orb - b.orb).map((c) => {
+    return [label, a.planets.map(name).join(", "), String(a.score)];
+  }), [0.36, 0.44, 0.2]);
+  add("Aspectos", ["Primeiro", "Aspecto", "Segundo", "Orbe", "Movimento"], [...chart.aspects].sort((a, b) => a.orb - b.orb)
+    .map((a) => [name(a.first), name(a.type), name(a.second), orb(a.orb), a.applying ? "Aplicativo" : "Separativo"]), [0.2, 0.2, 0.2, 0.15, 0.25]);
+  add("Estrelas fixas em conjunção", ["Estrela", "Posição", "Mag.", "Tipo", "Com", "Orbe"], [...chart.star_conjunctions].sort((a, b) => a.orb - b.orb).map((c) => {
     const s = chart.fixed_stars.find((item) => item.name === c.star);
-    return `${c.star}${s ? ` (${position(s.longitude)}, magnitude ${s.magnitude.toFixed(2)}${s.royal ? ", real" : ""}${s.behenian ? ", beheniana" : ""})` : ""} - ${name(c.point)} | Orbe: ${orb(c.orb)}`;
-  }));
-  add("Estrelas fixas", chart.fixed_stars.map((s) =>
-    `${s.name}: ${position(s.longitude)} | Latitude: ${s.latitude.toFixed(4)}° | Magnitude: ${s.magnitude.toFixed(2)}${s.royal ? " | real" : ""}${s.behenian ? " | beheniana" : ""}`));
+    return [c.star, s ? position(s.longitude) : "—", s ? s.magnitude.toFixed(2) : "—", s ? [s.royal && "Real", s.behenian && "Beheniana"].filter(Boolean).join(", ") || "—" : "—", name(c.point), orb(c.orb)];
+  }), [0.16, 0.22, 0.09, 0.2, 0.19, 0.14]);
+  add("Estrelas fixas", ["Estrela", "Posição", "Latitude", "Mag.", "Tipo"], chart.fixed_stars.map((s) =>
+    [s.name, position(s.longitude), `${s.latitude.toFixed(4)}°`, s.magnitude.toFixed(2), [s.royal && "Real", s.behenian && "Beheniana"].filter(Boolean).join(", ") || "—"]), [0.2, 0.25, 0.19, 0.1, 0.26]);
   return sections;
 }

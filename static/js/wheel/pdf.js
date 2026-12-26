@@ -1,5 +1,4 @@
-// PDF mínimo (uma página A4) com uma imagem JPEG e duas linhas de texto em
-// Helvetica. Sem dependências e sem DOM: testável com node --test.
+// PDF A4 com roda e relatório paginado em tabelas. Sem dependências ou DOM.
 
 const enc = new TextEncoder();
 
@@ -44,20 +43,66 @@ export function buildPdf({ jpeg, width, height, title = "", subtitle = "", secti
     lines.push(`BT /F1 ${size} Tf ${M + indent} ${y.toFixed(2)} Td ${pdfString(text)} Tj ET`);
     y -= size + 5;
   };
-  for (const section of sections) {
-    if (y < M + 65) newPage();
-    y -= 8;
-    write(section.title, 13);
-    for (const line of section.lines) {
-      const words = String(line).trim().split(/\s+/);
-      let current = "";
-      for (const word of words) {
-        const next = current ? `${current} ${word}` : word;
-        if (next.length > 100 && current) { write(current, 9); current = word; }
-        else current = next;
+  // Quebra as células sem truncar conteúdo e calcula a altura de cada linha.
+  const wrap = (value, width, size = 8) => {
+    const limit = Math.max(4, Math.floor(width / (size * 0.57)));
+    const words = String(value ?? "—").split(/\s+/);
+    const result = [];
+    let current = "";
+    for (let word of words) {
+      while (word.length > limit) {
+        if (current) { result.push(current); current = ""; }
+        result.push(word.slice(0, limit));
+        word = word.slice(limit);
       }
-      if (current) write(current, 9);
+      if (current && `${current} ${word}`.length > limit) { result.push(current); current = ""; }
+      current = current ? `${current} ${word}` : word;
     }
+    if (current || !result.length) result.push(current);
+    return result;
+  };
+  for (const section of sections) {
+    // Compatibilidade com relatórios textuais anteriores.
+    if (!section.columns) {
+      if (y < M + 65) newPage();
+      y -= 8;
+      write(section.title, 13);
+      for (const line of section.lines) for (const part of wrap(line, side, 9)) write(part, 9);
+      continue;
+    }
+    const widths = section.widths ?? section.columns.map(() => 1 / section.columns.length);
+    const cells = (row, size) => section.columns.map((_, i) => wrap(row[i], side * widths[i] - 10, size));
+    const heightOf = (row) => Math.max(...row.map((cell) => cell.length)) * 11 + 8;
+    const drawRow = (row, header = false) => {
+      const size = header ? 8 : 8.5;
+      const wrapped = cells(row, size);
+      const height = heightOf(wrapped);
+      if (header) lines.push(`q 0.91 0.94 0.94 rg ${M} ${(y - height + 3).toFixed(2)} ${side.toFixed(2)} ${height.toFixed(2)} re f Q`);
+      let x = M;
+      wrapped.forEach((cell, i) => {
+        cell.forEach((line, j) => lines.push(`BT /F1 ${size} Tf ${(x + 5).toFixed(2)} ${(y - 8 - j * 11).toFixed(2)} Td ${pdfString(line)} Tj ET`));
+        x += side * widths[i];
+      });
+      y -= height;
+      lines.push(`q 0.72 0.78 0.79 RG 0.4 w ${M} ${y.toFixed(2)} m ${(M + side).toFixed(2)} ${y.toFixed(2)} l S Q`);
+    };
+    const headerHeight = heightOf(cells(section.columns, 8));
+    const rows = section.rows.length ? section.rows : [["Nenhum registro."]];
+    const firstHeight = heightOf(cells(rows[0], 8.5));
+    if (y - 30 - headerHeight - firstHeight < M) newPage();
+    y -= 10;
+    write(section.title, 13);
+    drawRow(section.columns, true);
+    for (const row of rows) {
+      const rowHeight = heightOf(cells(row, 8.5));
+      if (y - rowHeight < M) {
+        newPage();
+        write(`${section.title} (continuação)`, 11);
+        drawRow(section.columns, true);
+      }
+      drawRow(row);
+    }
+    y -= 8;
   }
   newPage();
   const kids = [3, ...pages.map((_, i) => 7 + i * 2)];
