@@ -9,6 +9,7 @@ import "../components/astro-wheel.js";
 import { birthForm } from "../components/birth-form.js";
 import { formatLon, glyphFor, ELEMENT_NAMES } from "../glyphs.js";
 import { wheelExport } from "../components/wheel-export.js";
+import { antiscia, contraAntiscia } from "../wheel/reflections.js";
 import "../tables/dignity-table.js";
 import "../tables/aspect-table.js";
 import "../tables/points-table.js";
@@ -40,14 +41,19 @@ export function chartView({ title, birth, result, extraWarnings = [] }) {
   const place = birth.place?.name ?? "";
   const when = formatBirthLocal(birth.date, birth.time);
   const subtitle = `${place} · ${when} · ${time.result.label} · ${sect}`;
-  const wheel = make("astro-wheel");
+  const wheel = h("astro-wheel", {});
+  wheel.reflections = { antiscia: !!session.settings?.show_antiscia, contra: !!session.settings?.show_contra_antiscia };
+  wheel.chart = chart;
   const info = h("aside", { class: "planet-info", "aria-live": "polite" },
     h("p", {}, "Selecione um corpo ou ângulo na roda para ver seus dados."));
   wheel.addEventListener("body-select", (event) => {
     const { id, kind } = event.detail;
     const angleLongitudes = { asc: chart.angles.asc, dsc: (chart.angles.asc + 180) % 360,
       mc: chart.angles.mc, ic: (chart.angles.mc + 180) % 360 };
-    const body = kind === "angle" ? { longitude: angleLongitudes[id] }
+    const original = chart.planets.find((p) => p.id === id);
+    const body = (kind === "antiscia" || kind === "contra") && original
+      ? { longitude: (kind === "antiscia" ? antiscia : contraAntiscia)(original.longitude) }
+      : kind === "angle" ? { longitude: angleLongitudes[id] }
       : kind === "planet" ? chart.planets.find((p) => p.id === id)
       : kind === "star" ? chart.fixed_stars.find((s) => s.name === id)
       : id === "north_node" ? chart.nodes.north
@@ -56,8 +62,8 @@ export function chartView({ title, birth, result, extraWarnings = [] }) {
     if (!body) return;
     const pos = formatLon(body.longitude);
     const row = (label, value) => [h("dt", {}, label), h("dd", {}, value)];
-    const conjunctions = kind === "star" ? [] : chart.star_conjunctions.filter((c) => c.point === id).sort((a, b) => a.orb - b.orb);
-    const details = [h("h2", {}, kind === "star" ? body.name : kind === "angle" ? id.toUpperCase() : glyphFor(id)?.name ?? id),
+    const conjunctions = ["star", "antiscia", "contra"].includes(kind) ? [] : chart.star_conjunctions.filter((c) => c.point === id).sort((a, b) => a.orb - b.orb);
+    const details = [h("h2", {}, kind === "star" ? body.name : kind === "angle" ? id.toUpperCase() : `${glyphFor(id)?.name ?? id}${kind === "antiscia" ? " · antíscia" : kind === "contra" ? " · contra-antíscia" : ""}`),
       h("p", {}, `${pos.text} ${pos.sign.name}`),
       h("dl", {}, row("Longitude", `${body.longitude.toFixed(4)}°`),
         Number.isFinite(body.latitude) ? row("Latitude", `${body.latitude.toFixed(4)}°`) : null,

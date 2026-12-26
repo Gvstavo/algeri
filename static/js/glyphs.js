@@ -9,6 +9,12 @@ export const PLANETS = {
   mars: "Marte", jupiter: "Júpiter", saturn: "Saturno",
 };
 
+// Cores dos glifos planetários, independentes das cores dos signos.
+export const PLANET_COLORS = {
+  sun: "red", mars: "red", jupiter: "red", moon: "blue",
+  mercury: "green", venus: "green", saturn: "black",
+};
+
 // Na ordem do zodíaco, com o elemento de cada signo.
 export const SIGNS = [
   ["aries", "Áries", "fire"], ["taurus", "Touro", "earth"],
@@ -73,7 +79,7 @@ export function signAt(longitude) {
 export function glyph(id, label) {
   if (!SPRITE_IDS.has(id)) id = "lot";
   const svg = document.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("class", "glyph");
+  svg.setAttribute("class", `glyph${PLANET_COLORS[id] ? ` planet-${PLANET_COLORS[id]}` : ""}`);
   if (label) {
     svg.setAttribute("role", "img");
     svg.setAttribute("aria-label", label);

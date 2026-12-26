@@ -305,7 +305,9 @@ Query: `date`, `time`, `tz_id`, `longitude`, e opcionalmente `mode`,
 - `GET /api/account/settings` → 200 `Settings`;
   `PUT /api/account/settings` → `Settings` → 200 `Settings`.
   `Settings`: `{"theme": "night" | "parchment", "node_type": "true" | "mean",
-  "default_parts": [], "moieties": null}`.
+  "default_parts": [], "moieties": null, "show_antiscia": false,
+  "show_contra_antiscia": false}`. Os campos de antíscia são booleanos; se
+  omitidos no PUT, preservam o valor anterior.
 - `GET /api/account/export` → 200, `Content-Disposition: attachment`, JSON
   com `account` (`email`, `display_name`, `created_at`, sem `csrf_token`),
   `settings`, `charts` (com `birth`) e `notes` (LGPD).

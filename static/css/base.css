@@ -46,6 +46,12 @@ a { color: var(--color-accent-strong); }
   stroke-linejoin: round;
 }
 
+/* O halo mantém Saturno preto legível sobre superfícies escuras. */
+.glyph.planet-red { color: var(--color-fire); }
+.glyph.planet-blue { color: var(--color-water); }
+.glyph.planet-green { color: var(--color-earth); }
+.glyph.planet-black { color: #000; filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 1px #fff); }
+
 .el-fire { color: var(--color-fire); }
 .el-earth { color: var(--color-earth); }
 .el-air { color: var(--color-air); }

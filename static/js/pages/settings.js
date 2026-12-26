@@ -21,6 +21,8 @@ function settingsForm() {
     return h("div", {}, h("p", { class: "error", role: "alert" }, "Não foi possível carregar as preferências."), retry);
   }
   const s = session.settings;
+  const showAntiscia = h("input", { type: "checkbox", checked: s.show_antiscia });
+  const showContra = h("input", { type: "checkbox", checked: s.show_contra_antiscia });
   const theme = h("select", { id: "set-theme" }, h("option", { value: "night" }, "Céu noturno"),
     h("option", { value: "parchment", selected: s.theme === "parchment" }, "Pergaminho"));
   const node = h("select", { id: "set-node" }, h("option", { value: "true" }, "Verdadeiro"),
@@ -32,16 +34,53 @@ function settingsForm() {
     h("input", { id: `moi-${id}`, type: "number", min: 0.25, max: 15, step: 0.25, value: s.moieties?.[id] ?? def,
       disabled: !s.moieties })));
   custom.addEventListener("change", () => moi.forEach((d) => { d.lastChild.disabled = !custom.checked; }));
-  return formWith([
-    h("div", { class: "row" }, h("div", {}, h("label", { for: "set-theme" }, "Tema"), theme),
-      h("div", {}, h("label", { for: "set-node" }, "Nodo padrão"), node)),
-    h("fieldset", {}, h("legend", {}, "Partes opcionais marcadas por padrão"), parts),
-    h("fieldset", {}, h("legend", {}, "Orbes (moieties)"),
+  const groups = [
+    ["geral", "Geral", h("div", {}, h("label", { for: "set-theme" }, "Tema"), theme)],
+    ["mapa", "Mapa", h("div", {}, h("label", { for: "set-node" }, "Nodo padrão"), node,
+      h("fieldset", {}, h("legend", {}, "Partes opcionais marcadas por padrão"), parts))],
+    ["reflexoes", "Antíscia", h("fieldset", {}, h("legend", {}, "Exibir na roda"),
+      h("label", { class: "check" }, showAntiscia, " Antíscia"),
+      h("label", { class: "check" }, showContra, " Contra-antíscia"))],
+    ["orbes", "Orbes", h("fieldset", {}, h("legend", {}, "Orbes (moieties)"),
       h("label", { class: "check" }, custom, " Usar valores próprios (senão, os de Lilly)"),
-      h("div", { class: "row" }, moi)),
+      h("div", { class: "row" }, moi))],
+  ];
+  const tabs = groups.map(([id, label], i) => h("button", {
+    type: "button", role: "tab", id: `settings-tab-${id}`, "aria-controls": `settings-panel-${id}`,
+    "aria-selected": i === 0 ? "true" : "false", tabindex: i === 0 ? "0" : "-1",
+  }, label));
+  const panels = groups.map(([id, , content], i) => h("div", {
+    role: "tabpanel", id: `settings-panel-${id}`, "aria-labelledby": `settings-tab-${id}`,
+    hidden: i !== 0, tabindex: "0", class: "settings-panel",
+  }, content));
+  const activate = (index, focus = false) => {
+    tabs.forEach((tab, i) => {
+      tab.setAttribute("aria-selected", String(i === index));
+      tab.tabIndex = i === index ? 0 : -1;
+      panels[i].hidden = i !== index;
+    });
+    if (focus) tabs[index].focus();
+  };
+  tabs.forEach((tab, i) => {
+    tab.addEventListener("click", () => activate(i));
+    tab.addEventListener("keydown", (event) => {
+      let next;
+      if (event.key === "ArrowRight") next = (i + 1) % tabs.length;
+      else if (event.key === "ArrowLeft") next = (i + tabs.length - 1) % tabs.length;
+      else if (event.key === "Home") next = 0;
+      else if (event.key === "End") next = tabs.length - 1;
+      else return;
+      event.preventDefault();
+      activate(next, true);
+    });
+  });
+  return formWith([
+    h("div", { class: "settings-tabs", role: "tablist", "aria-label": "Categorias de configurações" }, tabs),
+    ...panels,
   ], "Salvar preferências", async () => {
     const body = {
       theme: theme.value, node_type: node.value,
+      show_antiscia: showAntiscia.checked, show_contra_antiscia: showContra.checked,
       default_parts: parts.map((l) => l.firstChild).filter((i) => i.checked).map((i) => i.value),
       moieties: custom.checked
         ? Object.fromEntries(PLANETS.map(([id], i) => [id, Number(moi[i].lastChild.value)])) : null,

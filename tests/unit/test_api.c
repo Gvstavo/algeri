@@ -648,6 +648,34 @@ static void test_account(void)
     TEST_ASSERT_EQUAL_DOUBLE(7.5, cJSON_GetObjectItem(cJSON_GetObjectItem(r.json, "moieties"), "mars")->valuedouble);
     cJSON_Delete(r.json);
 
+    /* As camadas são persistidas na conta, validadas e preservadas por clientes antigos. */
+    r = call_auth("PUT", "/api/account/settings",
+                  "{\"theme\":\"night\",\"node_type\":\"true\",\"default_parts\":[],\"show_antiscia\":1}", ca, sa);
+    TEST_ASSERT_EQUAL_INT(400, r.status);
+    TEST_ASSERT_EQUAL_STRING("show_antiscia", error_field(&r));
+    cJSON_Delete(r.json);
+    r = call_auth("PUT", "/api/account/settings",
+                  "{\"theme\":\"parchment\",\"node_type\":\"mean\",\"default_parts\":[\"eros\"],"
+                  "\"show_antiscia\":true,\"show_contra_antiscia\":true}", ca, sa);
+    TEST_ASSERT_EQUAL_INT(200, r.status);
+    cJSON_Delete(r.json);
+    r = call_auth("PUT", "/api/account/settings",
+                  "{\"theme\":\"parchment\",\"node_type\":\"mean\",\"default_parts\":[\"eros\"]}", ca, sa);
+    TEST_ASSERT_EQUAL_INT(200, r.status);
+    TEST_ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(r.json, "show_antiscia")));
+    TEST_ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(r.json, "show_contra_antiscia")));
+    cJSON_Delete(r.json);
+    r = call_auth("GET", "/api/account/settings", NULL, ca, NULL);
+    TEST_ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(r.json, "show_antiscia")));
+    TEST_ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(r.json, "show_contra_antiscia")));
+    cJSON_Delete(r.json);
+    char cb[128], sb[64];
+    signup(REG("config-outra@example.com", "senha-longa-1"), cb, sizeof cb, sb, sizeof sb);
+    r = call_auth("GET", "/api/account/settings", NULL, cb, NULL);
+    TEST_ASSERT_TRUE(cJSON_IsFalse(cJSON_GetObjectItem(r.json, "show_antiscia")));
+    TEST_ASSERT_TRUE(cJSON_IsFalse(cJSON_GetObjectItem(r.json, "show_contra_antiscia")));
+    cJSON_Delete(r.json);
+
     /* Exportação: anexo com conta, preferências, mapas e notas; sem csrf. */
     r = call_auth("POST", "/api/notes", "{\"title\":\"Geral\",\"body_md\":\"linha \\\"1\\\"\\n2\"}", ca, sa);
     TEST_ASSERT_EQUAL_INT(201, r.status);
@@ -666,6 +694,8 @@ static void test_account(void)
     TEST_ASSERT_EQUAL_INT(2, cJSON_GetArraySize(cJSON_GetObjectItem(r.json, "notes")));
     TEST_ASSERT_EQUAL_STRING("parchment",
                              cJSON_GetObjectItem(cJSON_GetObjectItem(r.json, "settings"), "theme")->valuestring);
+    TEST_ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(cJSON_GetObjectItem(r.json, "settings"), "show_antiscia")));
+    TEST_ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(cJSON_GetObjectItem(r.json, "settings"), "show_contra_antiscia")));
     cJSON_Delete(r.json);
 
     /* Troca de senha: senha atual errada 400; certa 204, outras sessões caem. */

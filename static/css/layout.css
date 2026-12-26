@@ -110,6 +110,14 @@ table.data.list td a { font-weight: 500; }
 .account-section { max-width: 40rem; padding-bottom: var(--space-6); border-bottom: var(--stroke-thin) solid var(--color-border); }
 .account-section:last-child { border-bottom: 0; }
 
+.settings-tabs { display: flex; flex-wrap: wrap; gap: .25rem; padding: .3rem; margin: var(--space-4) 0;
+  border: 1px solid var(--color-border); border-radius: 1.5rem; background: var(--color-surface); }
+.settings-tabs button { border: 0; border-radius: 1.2rem; background: transparent; color: var(--color-text-muted); }
+.settings-tabs button[aria-selected="true"] { background: var(--color-accent); color: var(--color-bg); font-weight: 600; }
+.settings-tabs button:hover:not([aria-selected="true"]) { background: var(--color-surface-raised); color: var(--color-text); }
+.settings-panel[hidden] { display: none; }
+
+
 /* Impressão: só o conteúdo (roda e tabelas), sem menus nem formulários; o
    tema pergaminho entra pelas variáveis em themes/parchment.css. */
 @media print {

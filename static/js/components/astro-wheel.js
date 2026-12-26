@@ -3,8 +3,9 @@
 // decanos → cúspides → planetas (com anti-colisão) → nodos e partes →
 // estrelas fixas → aspectos no centro. Só createElementNS/textContent.
 
-import { SIGNS, glyphFor, formatLon, SPRITE_URL } from "../glyphs.js";
+import { SIGNS, glyphFor, formatLon, SPRITE_URL, PLANET_COLORS } from "../glyphs.js";
 import { norm, polar, spread } from "../wheel/geometry.js";
+import { antiscia, contraAntiscia } from "../wheel/reflections.js";
 
 const NS = "http://www.w3.org/2000/svg";
 const SIZE = 600;
@@ -65,6 +66,16 @@ svg { width: 100%; height: auto; display: block; font-family: var(--font-data); 
 .house-num { fill: var(--color-text-muted); font-size: 11px; }
 .g { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .planet { color: var(--color-text); cursor: pointer; }
+.planet-red { color: var(--color-fire); }
+.planet-blue { color: var(--color-water); }
+.planet-green { color: var(--color-earth); }
+.planet-black { color: #000; }
+.planet-black > .g { filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 1px #fff); }
+.reflection { cursor: pointer; }
+.reflection > .g { opacity: .48; }
+.reflection-label { fill: var(--color-text); font-size: 9px; font-weight: 600; pointer-events: none; }
+.reflection:hover .planet-marker, .reflection:focus .planet-marker, .reflection.selected .planet-marker { visibility: visible; }
+.reflection:focus { outline: none; }
 .point { cursor: pointer; }
 .planet-hit { fill: transparent; stroke: none; pointer-events: all; }
 .planet-marker { visibility: hidden; fill: none; stroke: var(--color-accent); stroke-width: 1.4; pointer-events: none; }
@@ -120,6 +131,7 @@ const fmtDeg = (lon) => formatLon(lon).text;
 
 class AstroWheel extends HTMLElement {
   #chart = null;
+  #reflections = { antiscia: false, contra: false };
 
   constructor() {
     super();
@@ -132,6 +144,11 @@ class AstroWheel extends HTMLElement {
   set chart(value) {
     this.#chart = value;
     this.#render();
+  }
+
+  set reflections(value) {
+    this.#reflections = { antiscia: !!value?.antiscia, contra: !!value?.contra };
+    if (this.#chart) this.#render();
   }
 
   get chart() {
@@ -161,6 +178,7 @@ class AstroWheel extends HTMLElement {
     this.#degrees(svg, asc);
     this.#cusps(svg, chart, asc);
     const bodies = this.#bodies(svg, chart, asc);
+    this.#reflectedBodies(svg, chart, asc);
     this.#stars(svg, chart, asc);
     this.#aspects(svg, chart, asc, bodies);
     root.replaceChildren(svg); // anexa só o desenho completo
@@ -264,7 +282,8 @@ class AstroWheel extends HTMLElement {
       const [lx, ly] = polar(C, C, R.planet + 13, shown[k], asc);
       el("line", { class: it.cls === "point" ? "leader point-leader" : "leader", x1: tx2, y1: ty2, x2: lx, y2: ly }, g);
       const [x, y] = polar(C, C, R.planet, shown[k], asc);
-      const bg = glyphAt(g, info.glyph, x, y, it.cls === "planet" ? 22 : 17, it.cls);
+      const bg = glyphAt(g, info.glyph, x, y, it.cls === "planet" ? 22 : 17,
+        it.cls === "planet" && PLANET_COLORS[it.id] ? `${it.cls} planet-${PLANET_COLORS[it.id]}` : it.cls);
       const label = `${info.name} ${fmtDeg(it.lon)}${it.retro ? " retrógrado" : ""}`;
       title(bg, label);
       {
@@ -295,6 +314,41 @@ class AstroWheel extends HTMLElement {
       t.textContent = fmtDeg(it.lon) + (it.retro ? " R" : "");
     });
     return new Map(items.map((it) => [it.id, it.lon]));
+  }
+
+  // Posições refletidas são apenas uma camada visual, sem alterar os aspectos.
+  #reflectedBodies(svg, chart, asc) {
+    const items = chart.planets.flatMap((p) => [
+      ...(this.#reflections.antiscia ? [{ id: p.id, kind: "antiscia", lon: antiscia(p.longitude) }] : []),
+      ...(this.#reflections.contra ? [{ id: p.id, kind: "contra", lon: contraAntiscia(p.longitude) }] : []),
+    ]);
+    if (!items.length) return;
+    const shown = spread(items.map((item) => item.lon), MIN_SEP);
+    const layer = el("g", { class: "reflections" }, svg);
+    items.forEach((item, i) => {
+      const [x, y] = polar(C, C, 153, shown[i], asc);
+      const name = `${glyphFor(item.id)?.name ?? item.id} · ${item.kind === "contra" ? "contra-antíscia" : "antíscia"} ${fmtDeg(item.lon)}`;
+      const group = glyphAt(layer, item.id, x, y, 19, `reflection planet-${PLANET_COLORS[item.id] ?? ""}`);
+      group.prepend(el("circle", { class: "planet-hit", cx: x, cy: y, r: 13 }));
+      const marker = el("g", { class: "planet-marker", "aria-hidden": "true" }, group);
+      el("circle", { cx: x, cy: y, r: 14 }, marker);
+      if (item.kind === "contra") {
+        el("text", { class: "reflection-label", x: x + 9, y: y + 11 }, group).textContent = "C";
+      }
+      title(group, name);
+      group.setAttribute("tabindex", "0");
+      group.setAttribute("role", "button");
+      group.setAttribute("aria-label", name);
+      const select = () => {
+        svg.querySelectorAll(".selected").forEach((node) => node.classList.remove("selected"));
+        group.classList.add("selected");
+        this.dispatchEvent(new CustomEvent("body-select", { detail: { kind: item.kind, id: item.id }, bubbles: true, composed: true }));
+      };
+      group.addEventListener("click", select);
+      group.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); select(); }
+      });
+    });
   }
 
   // Estrelas ficam no anel externo, separadas dos glifos planetários.

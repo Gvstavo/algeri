@@ -668,13 +668,14 @@ static cJSON *settings_json(const Settings *st)
     cJSON_AddItemToObject(j, "default_parts", parts ? parts : cJSON_CreateArray());
     cJSON *moi = st->moieties_json[0] ? cJSON_Parse(st->moieties_json) : NULL;
     cJSON_AddItemToObject(j, "moieties", moi ? moi : cJSON_CreateNull());
+    cJSON_AddBoolToObject(j, "show_antiscia", st->show_antiscia);
+    cJSON_AddBoolToObject(j, "show_contra_antiscia", st->show_contra_antiscia);
     return j;
 }
 
 /* Valida o Settings do corpo; devolve o campo inválido ou NULL. */
 static const char *parse_settings(const cJSON *root, Settings *out)
 {
-    memset(out, 0, sizeof *out);
     const char *theme = string_field(root, "theme");
     const char *node = string_field(root, "node_type");
     if (theme == NULL || (strcmp(theme, "night") != 0 && strcmp(theme, "parchment") != 0)) {
@@ -700,6 +701,7 @@ static const char *parse_settings(const cJSON *root, Settings *out)
     cJSON_Delete(clean);
     snprintf(out->default_parts_json, sizeof out->default_parts_json, "%s", txt ? txt : "[]");
     cJSON_free(txt);
+    out->moieties_json[0] = '\0';
     const cJSON *moi = cJSON_GetObjectItemCaseSensitive(root, "moieties");
     if (moi && !cJSON_IsNull(moi)) {
         double v[PLANET_COUNT];
@@ -715,6 +717,12 @@ static const char *parse_settings(const cJSON *root, Settings *out)
         snprintf(out->moieties_json, sizeof out->moieties_json, "%s", txt ? txt : "");
         cJSON_free(txt);
     }
+    const cJSON *anti = cJSON_GetObjectItemCaseSensitive(root, "show_antiscia");
+    const cJSON *contra = cJSON_GetObjectItemCaseSensitive(root, "show_contra_antiscia");
+    if (anti && !cJSON_IsBool(anti)) return "show_antiscia";
+    if (contra && !cJSON_IsBool(contra)) return "show_contra_antiscia";
+    if (anti) out->show_antiscia = cJSON_IsTrue(anti);
+    if (contra) out->show_contra_antiscia = cJSON_IsTrue(contra);
     return NULL;
 }
 
@@ -741,6 +749,11 @@ static void handle_settings_put(Api *api, sqlite3 *db, const ApiRequest *req, Ap
         return;
     }
     Settings st;
+    if (settings_get(db, s.user_id, &st) != REPO_OK) {
+        cJSON_Delete(root);
+        respond_error(res, 500, "internal", "Erro interno.");
+        return;
+    }
     const char *bad = parse_settings(root, &st);
     cJSON_Delete(root);
     if (bad) {

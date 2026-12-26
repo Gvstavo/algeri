@@ -3,7 +3,7 @@
 import { h } from "./dom.js";
 import { ApiError, account, auth, setCsrf } from "./api.js";
 
-export const DEFAULT_SETTINGS = { theme: "night", node_type: "true", default_parts: [], moieties: null };
+export const DEFAULT_SETTINGS = { theme: "night", node_type: "true", default_parts: [], moieties: null, show_antiscia: false, show_contra_antiscia: false };
 
 // settings: null quando a conta tem sessão mas as preferências não carregaram
 // (nada é gravado por cima delas nesse estado).

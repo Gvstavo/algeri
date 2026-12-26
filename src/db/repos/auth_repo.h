@@ -49,6 +49,8 @@ typedef struct {
     char node_type[5];
     char default_parts_json[128];
     char moieties_json[512]; /* "" = padrão */
+    bool show_antiscia;
+    bool show_contra_antiscia;
 } Settings;
 
 /* Sem linha em user_settings, devolve os padrões (REPO_OK). */

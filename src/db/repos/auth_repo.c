@@ -290,7 +290,8 @@ RepoStatus settings_get(sqlite3 *db, int64_t user_id, Settings *out)
     /* Sem linha: os padrões (os mesmos DEFAULT da tabela). */
     if (!prepare(db,
                  "SELECT coalesce(s.theme, 'night'), coalesce(s.node_type, 'true'), coalesce(s.default_parts, '[]'),"
-                 " coalesce(s.moieties, '') FROM (SELECT 1) LEFT JOIN user_settings s ON s.user_id = ?",
+                 " coalesce(s.moieties, ''), coalesce(s.show_antiscia, 0), coalesce(s.show_contra_antiscia, 0)"
+                 " FROM (SELECT 1) LEFT JOIN user_settings s ON s.user_id = ?",
                  &st)) {
         return REPO_ERR_DB;
     }
@@ -301,6 +302,8 @@ RepoStatus settings_get(sqlite3 *db, int64_t user_id, Settings *out)
         copy_text(st, 1, out->node_type, sizeof out->node_type);
         copy_text(st, 2, out->default_parts_json, sizeof out->default_parts_json);
         copy_text(st, 3, out->moieties_json, sizeof out->moieties_json);
+        out->show_antiscia = sqlite3_column_int(st, 4) != 0;
+        out->show_contra_antiscia = sqlite3_column_int(st, 5) != 0;
     }
     sqlite3_finalize(st);
     return rc == SQLITE_ROW ? REPO_OK : REPO_ERR_DB;
@@ -310,10 +313,11 @@ RepoStatus settings_put(sqlite3 *db, int64_t user_id, const Settings *in)
 {
     sqlite3_stmt *st;
     if (!prepare(db,
-                 "INSERT INTO user_settings (user_id, theme, node_type, default_parts, moieties)"
-                 " VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (user_id) DO UPDATE SET theme = excluded.theme,"
+                 "INSERT INTO user_settings (user_id, theme, node_type, default_parts, moieties, show_antiscia, show_contra_antiscia)"
+                 " VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT (user_id) DO UPDATE SET theme = excluded.theme,"
                  " node_type = excluded.node_type, default_parts = excluded.default_parts,"
-                 " moieties = excluded.moieties",
+                 " moieties = excluded.moieties, show_antiscia = excluded.show_antiscia,"
+                 " show_contra_antiscia = excluded.show_contra_antiscia",
                  &st)) {
         return REPO_ERR_DB;
     }
@@ -326,5 +330,7 @@ RepoStatus settings_put(sqlite3 *db, int64_t user_id, const Settings *in)
     } else {
         sqlite3_bind_null(st, 5);
     }
+    sqlite3_bind_int(st, 6, in->show_antiscia);
+    sqlite3_bind_int(st, 7, in->show_contra_antiscia);
     return run(st);
 }
