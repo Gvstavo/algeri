@@ -31,8 +31,21 @@ export function renderChartList(outlet, _params, signal) {
       if (reset) body.replaceChildren();
       body.append(...page.charts.map((c) => {
         const [d, t] = c.birth_local.split("T");
+        const remove = h("button", { type: "button", class: "ghost danger", "aria-label": `Excluir mapa ${c.name}` }, "Excluir");
+        remove.addEventListener("click", () => {
+          if (!confirm(`Excluir o mapa "${c.name}" e as notas dele?`)) return;
+          withBusy(remove, async () => {
+            try {
+              await charts.remove(c.id);
+              if (!signal.aborted) await load(true);
+            } catch (e) {
+              if (!signal.aborted) status.textContent = e.message;
+            }
+          });
+        });
         return h("tr", {}, h("td", {}, h("a", { href: `/mapas/${c.id}` }, c.name)),
-          h("td", { class: "num" }, h("time", { datetime: d, title: formatDateFull(d) }, formatBirthLocal(d, t))), h("td", {}, c.place_name));
+          h("td", { class: "num" }, h("time", { datetime: d, title: formatDateFull(d) }, formatBirthLocal(d, t))), h("td", {}, c.place_name),
+          h("td", { class: "no-print" }, remove));
       }));
       cursor = page.next_cursor;
       more.hidden = !cursor;
@@ -50,7 +63,7 @@ export function renderChartList(outlet, _params, signal) {
     h("label", { for: "chart-q" }, "Buscar"), search,
     h("table", { class: "data list" }, h("caption", { class: "visually-hidden" }, "Mapas salvos"),
       h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Nome"), h("th", { scope: "col" }, "Nascimento"),
-        h("th", { scope: "col" }, "Local"))), body),
+        h("th", { scope: "col" }, "Local"), h("th", { scope: "col", class: "no-print" }, "Ações"))), body),
     status, more);
   load(true);
 }
@@ -112,15 +125,16 @@ export function renderChartShow(outlet, { id }, signal) {
       }
     }
     outlet.append(
-      ...chartView({ title: c.name, birth: c.birth, result: c, extraWarnings: extra }),
+      ...chartView({ title: c.name, birth: c.birth, result: c, extraWarnings: extra,
+        analysis: notesPanel({
+          heading: "Análises deste mapa",
+          list: (cursor) => charts.notes(id, cursor),
+          create: (title, body) => charts.addNote(id, title, body),
+          rich: true,
+        }) }),
       h("div", { class: "actions no-print" },
         h("a", { class: "button", href: `/mapas/${id}/editar` }, "Editar"),
         h("button", { type: "button", onclick: () => print() }, "Imprimir"),
-        h("button", { type: "button", class: "danger", onclick: remove }, "Excluir")),
-      notesPanel({
-        heading: "Notas deste mapa",
-        list: (cursor) => charts.notes(id, cursor),
-        create: (title, body) => charts.addNote(id, title, body),
-      }));
+        h("button", { type: "button", class: "danger", onclick: remove }, "Excluir")));
   }).catch((e) => fail(outlet, signal, e));
 }

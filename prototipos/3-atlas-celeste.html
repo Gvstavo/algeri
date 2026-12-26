@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Algedi · protótipo 3 · Atlas celeste</title>
+<style>
+@font-face { font-family: "Cormorant"; src: url("../static/fonts/cormorant-garamond/CormorantGaramond-Regular.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: "Cormorant"; src: url("../static/fonts/cormorant-garamond/CormorantGaramond-Medium.woff2") format("woff2"); font-weight: 500; }
+@font-face { font-family: "Cormorant"; src: url("../static/fonts/cormorant-garamond/CormorantGaramond-SemiBold.woff2") format("woff2"); font-weight: 600; }
+@font-face { font-family: "Cormorant"; src: url("../static/fonts/cormorant-garamond/CormorantGaramond-Italic.woff2") format("woff2"); font-style: italic; }
+
+/* Lâmina em papel envelhecido (padrão). */
+:root, [data-theme="paper"] {
+  color-scheme: light;
+  --paper: #efe3c4;
+  --paper-deep: #e2d1a8;
+  --ink: #2e2213;
+  --ink-soft: #5c4a30;
+  --rule: #8a7348;
+  --rubric: #962b1e;        /* vermelho de rubrica */
+  --wash: rgb(150 110 50 / .10);
+  --fire: #a8332e; --earth: #4e6b3c; --air: #84610f; --water: #2c4e9a;
+  --sector: .17;
+  --noise-opacity: .55;
+}
+/* Lâmina em azul-prússia (noturno). */
+[data-theme="prussian"] {
+  color-scheme: dark;
+  --paper: #13263f;
+  --paper-deep: #0d1c31;
+  --ink: #ece2c6;
+  --ink-soft: #b9b096;
+  --rule: #8d9bb3;
+  --rubric: #e8907c;
+  --wash: rgb(200 220 255 / .05);
+  --fire: #ec8577; --earth: #a9c98f; --air: #e6c26a; --water: #9db8f2;
+  --sector: .2;
+  --noise-opacity: .35;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; color: var(--ink); background: var(--paper-deep);
+  font-family: "Cormorant", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  font-size: 19px; line-height: 1.45; font-variant-numeric: lining-nums tabular-nums;
+}
+/* Papel: tom base + manchas + grão de feTurbulence (sem imagens externas). */
+.sheet {
+  position: relative; max-width: 1240px; margin: 28px auto; padding: 34px 46px 30px;
+  background:
+    radial-gradient(60% 50% at 15% 10%, rgb(255 255 255 / .18), transparent 70%),
+    radial-gradient(50% 40% at 90% 95%, rgb(120 80 30 / .14), transparent 70%),
+    var(--paper);
+  box-shadow: 0 0 0 1px var(--rule), 0 18px 60px rgb(0 0 0 / .35), inset 0 0 120px rgb(90 60 20 / .22);
+}
+[data-theme="prussian"] .sheet { box-shadow: 0 0 0 1px var(--rule), 0 18px 60px rgb(0 0 0 / .5), inset 0 0 140px rgb(0 0 0 / .45); }
+.sheet::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: var(--noise-opacity); mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .33 0 0 0 0 .16 0 0 0 .35 0'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E"); }
+[data-theme="prussian"] .sheet::before { mix-blend-mode: screen; filter: invert(1) hue-rotate(180deg); }
+.sheet > * { position: relative; }
+/* Moldura dupla gravada. */
+.frame { position: absolute; inset: 12px; border: 1px solid var(--rule); pointer-events: none; }
+.frame::after { content: ""; position: absolute; inset: 4px; border: 2.5px solid var(--rule); opacity: .7; }
+.fleuron { position: absolute; width: 34px; height: 34px; color: var(--rule); }
+.fleuron * { fill: none; stroke: currentColor; stroke-width: 1.1; }
+.f1 { top: -4px; left: -4px; } .f2 { top: -4px; right: -4px; transform: scaleX(-1); }
+.f3 { bottom: -4px; left: -4px; transform: scaleY(-1); } .f4 { bottom: -4px; right: -4px; transform: scale(-1); }
+
+a { color: var(--rubric); }
+:focus-visible { outline: 2px dashed var(--rubric); outline-offset: 3px; }
+
+/* Cabeçalho tipo frontispício. */
+.masthead { text-align: center; padding-top: 6px; }
+.masthead .kicker { font-style: italic; color: var(--ink-soft); letter-spacing: .06em; margin: 0; font-size: 17px; }
+.masthead h1 { margin: 0; font-weight: 500; font-size: 58px; letter-spacing: .18em; text-transform: uppercase; line-height: 1.05; }
+.masthead h1 span { color: var(--rubric); }
+.masthead nav { display: flex; justify-content: center; gap: 0; margin: 10px auto 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); max-width: 760px; flex-wrap: wrap; }
+.masthead nav a { color: var(--ink); text-decoration: none; padding: 5px 18px; font-variant: small-caps; letter-spacing: .1em; font-size: 19px; }
+.masthead nav a + a { border-left: 1px solid var(--rule); }
+.masthead nav a[aria-current="page"] { color: var(--rubric); text-decoration: underline; text-underline-offset: 4px; }
+.theme { position: absolute; right: 26px; top: 26px; font: inherit; font-size: 15px; font-style: italic; color: var(--ink-soft); background: none; border: 1px solid var(--rule); padding: 3px 10px; cursor: pointer; }
+
+/* Lâmina: roda + ficha. */
+.plate { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr); gap: 40px; margin-top: 26px; align-items: start; }
+.figure { margin: 0; }
+.cartouche { display: block; width: min(460px, 100%); margin: 0 auto -8px; color: var(--ink); }
+.cartouche path { fill: var(--paper); stroke: var(--rule); stroke-width: 1.2; }
+.cartouche text { fill: var(--ink); font-family: inherit; }
+#wheel { width: 100%; height: auto; overflow: visible; }
+figcaption { text-align: center; font-style: italic; color: var(--ink-soft); font-size: 16px; margin-top: 4px; }
+
+.glyph { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.w-ring { fill: none; stroke: var(--ink); stroke-width: .9; }
+.w-ring-outer { stroke-width: 1.8; }
+.w-ring-inner { fill: var(--paper); fill-opacity: .55; stroke-width: 1.2; }
+.w-sector { stroke: var(--ink); stroke-width: .7; }
+.w-sector.el-fire { fill: var(--fire); fill-opacity: var(--sector); }
+.w-sector.el-earth { fill: var(--earth); fill-opacity: var(--sector); }
+.w-sector.el-air { fill: var(--air); fill-opacity: var(--sector); }
+.w-sector.el-water { fill: var(--water); fill-opacity: var(--sector); }
+.w-sign { stroke-width: 1.6; }
+.el-fire { color: var(--fire); } .el-earth { color: var(--earth); } .el-air { color: var(--air); } .el-water { color: var(--water); }
+.w-tick { stroke: var(--ink); stroke-width: .5; }
+.w-tick-sign { stroke-width: 1.2; }
+.w-cusp { stroke: var(--ink-soft); stroke-width: .7; }
+.w-cusp-angular { stroke: var(--ink); stroke-width: 1.3; }
+.w-house-num { fill: var(--ink-soft); font-size: 13px; font-style: italic; font-family: inherit; }
+.w-angle { stroke: var(--rubric); stroke-width: 1.4; }
+.w-angle-label { fill: var(--rubric); font-size: 15px; font-weight: 600; letter-spacing: .1em; font-family: inherit; }
+.w-star { fill: var(--ink); }
+.w-body { color: var(--ink); cursor: pointer; outline: none; }
+.w-body-halo { fill: var(--paper); stroke: var(--rule); stroke-width: .6; }
+.w-body:hover .w-body-halo, .w-body:focus .w-body-halo { stroke: var(--rubric); stroke-width: 1.4; }
+.w-body-glyph { stroke-width: 1.6; }
+.w-node .w-body-glyph, .w-part .w-body-glyph { color: var(--rubric); }
+.w-body-deg { fill: var(--ink-soft); font-size: 12px; font-family: inherit; }
+.w-body-tick { stroke: var(--ink); stroke-width: 1.2; }
+.w-retro { color: var(--rubric); }
+.w-aspect { stroke-width: 1.1; }
+.w-soft { stroke: var(--ink-soft); stroke-dasharray: 4 3; }
+.w-hard { stroke: var(--rubric); }
+.hatch line { stroke: var(--ink); stroke-width: .35; }
+.rose path { fill: none; stroke: var(--rule); stroke-width: .7; }
+.rose .fill { fill: var(--rule); opacity: .25; }
+.deglabel { fill: var(--ink-soft); font-size: 9px; font-family: inherit; }
+
+/* Ficha do nascimento. */
+.ficha h2, .tables caption { font-weight: 500; font-size: 28px; letter-spacing: .08em; margin: 0; }
+.ficha h2::after, .tables caption::after { content: ""; display: block; height: 4px; margin-top: 6px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.dropcap::first-letter { float: left; font-size: 3.4em; line-height: .82; padding: 4px 8px 0 0; color: var(--rubric); font-weight: 600; }
+.ficha .lead { font-size: 18px; color: var(--ink-soft); margin: 12px 0 6px; }
+.field { display: flex; align-items: baseline; gap: 8px; margin: 10px 0; }
+.field label { font-variant: small-caps; letter-spacing: .06em; white-space: nowrap; }
+.field .dots { flex: 1; border-bottom: 1.5px dotted var(--rule); min-width: 20px; transform: translateY(-4px); }
+.field input { font: inherit; color: var(--ink); background: transparent; border: 0; border-bottom: 1px solid var(--ink-soft); width: 11.5em; text-align: right; padding: 0 2px; font-style: italic; }
+.field input:focus { outline: none; border-bottom: 2px solid var(--rubric); }
+.tz { margin: 14px 0; padding: 8px 14px; border: 1px solid var(--rule); background: var(--wash); font-size: 18px; }
+.tz b { color: var(--rubric); font-weight: 600; }
+.tz small { display: block; font-style: italic; color: var(--ink-soft); font-size: 15px; }
+.opts { display: flex; gap: 22px; font-size: 18px; margin: 6px 0; flex-wrap: wrap; }
+.opts label { display: inline-flex; gap: 6px; align-items: center; }
+.opts input { accent-color: var(--rubric); }
+.seal { display: inline-flex; align-items: center; gap: 10px; margin-top: 12px; font: inherit; font-size: 20px; font-variant: small-caps; letter-spacing: .14em;
+  color: var(--paper); background: var(--rubric); border: 0; padding: 8px 26px; cursor: pointer; box-shadow: 0 0 0 1px var(--paper), 0 0 0 2px var(--rubric); }
+.notes { margin-top: 24px; font-size: 17px; }
+.notes dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; margin: 8px 0 0; }
+.notes dt { font-variant: small-caps; color: var(--ink-soft); }
+.notes dd { margin: 0; }
+.notes .glyph { width: 17px; height: 17px; vertical-align: -3px; }
+.marginal { font-style: italic; color: var(--ink-soft); font-size: 16px; border-left: 2px solid var(--rubric); padding-left: 10px; margin-top: 16px; }
+
+/* Tabelas com filetes duplos. */
+.tables { display: grid; grid-template-columns: 3fr 2fr; gap: 40px; margin-top: 30px; }
+.tables > div { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 17px; }
+caption { text-align: left; padding-bottom: 6px; }
+thead th { font-variant: small-caps; font-weight: 500; color: var(--ink-soft); border-bottom: 3px double var(--rule); text-align: left; padding: 4px 6px; }
+tbody th, td { padding: 4px 6px; border-bottom: 1px solid color-mix(in srgb, var(--rule) 45%, transparent); text-align: left; white-space: nowrap; }
+tbody th { font-weight: 500; }
+tbody tr:last-child > * { border-bottom: 3px double var(--rule); }
+td.own { color: var(--rubric); font-weight: 600; }
+td .glyph, th .glyph { width: 16px; height: 16px; vertical-align: -2px; }
+.pos { color: var(--earth); font-weight: 600; } .neg { color: var(--fire); font-weight: 600; }
+.hard { color: var(--rubric); } .soft { color: var(--ink-soft); }
+.el-fire-text { color: var(--fire); } .el-earth-text { color: var(--earth); } .el-air-text { color: var(--air); } .el-water-text { color: var(--water); }
+
+footer { text-align: center; margin-top: 30px; font-style: italic; color: var(--ink-soft); font-size: 16px; }
+footer .orn { display: block; font-style: normal; letter-spacing: .6em; color: var(--rule); }
+
+@media (max-width: 900px) {
+  .sheet { margin: 0; padding: 26px 22px; }
+  .plate, .tables { grid-template-columns: 1fr; }
+  .masthead h1 { font-size: 40px; }
+  .theme { position: static; display: block; margin: 0 auto 10px; }
+}
+@media print {
+  body { background: #fff; }
+  .sheet { box-shadow: none; margin: 0; }
+  .sheet::before, .theme, .masthead nav, .ficha form { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="sheet">
+  <div class="frame" aria-hidden="true">
+    <svg class="fleuron f1" viewBox="0 0 34 34"><path d="M4 30V4h26M8 26V8h18M4 4l8 8M14 8c4 0 6 2 6 6M8 14c0 4 2 6 6 6"/><circle cx="12" cy="12" r="2"/></svg>
+    <svg class="fleuron f2" viewBox="0 0 34 34"><path d="M4 30V4h26M8 26V8h18M4 4l8 8M14 8c4 0 6 2 6 6M8 14c0 4 2 6 6 6"/><circle cx="12" cy="12" r="2"/></svg>
+    <svg class="fleuron f3" viewBox="0 0 34 34"><path d="M4 30V4h26M8 26V8h18M4 4l8 8M14 8c4 0 6 2 6 6M8 14c0 4 2 6 6 6"/><circle cx="12" cy="12" r="2"/></svg>
+    <svg class="fleuron f4" viewBox="0 0 34 34"><path d="M4 30V4h26M8 26V8h18M4 4l8 8M14 8c4 0 6 2 6 6M8 14c0 4 2 6 6 6"/><circle cx="12" cy="12" r="2"/></svg>
+  </div>
+
+  <button class="theme" type="button" id="theme" aria-pressed="false">lâmina noturna</button>
+
+  <header class="masthead">
+    <p class="kicker">atlas do céu natal · astrologia tradicional</p>
+    <h1>Al<span>g</span>edi</h1>
+    <nav aria-label="Principal">
+      <a href="#" aria-current="page">Calcular</a><a href="#">Mapas</a><a href="#">Notas</a><a href="#">Sobre</a><a href="#">Entrar</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="plate">
+      <figure class="figure">
+        <svg class="cartouche" viewBox="0 0 460 70" role="img" aria-label="Thema natal de Exemplo">
+          <path d="M30 10h400c-14 10-14 40 0 50H30c14-10 14-40 0-50Z"/>
+          <path d="M30 10c-20 0-24 14-14 18M30 60c-20 0-24-14-14-18M430 10c20 0 24 14 14 18M430 60c20 0 24-14 14-18"/>
+          <text x="230" y="33" text-anchor="middle" font-size="24" letter-spacing="3" font-weight="500">THEMA NATAL · EXEMPLO</text>
+          <text x="230" y="53" text-anchor="middle" font-size="15" font-style="italic">São Paulo, aos 15 de maio de 1990, às 10h30</text>
+        </svg>
+        <svg id="wheel" role="img" aria-label="Roda do mapa em estilo de gravura"></svg>
+        <figcaption>Casas de Placidus · zodíaco tropical · mapa diurno</figcaption>
+      </figure>
+
+      <aside class="ficha">
+        <h2>Ficha do nascimento</h2>
+        <p class="lead dropcap">Indique a hora tal como consta da certidão; o fuso é resolvido pelas tábuas da IANA antes do cálculo.</p>
+        <form onsubmit="return false">
+          <div class="field"><label for="f-name">Nome</label><span class="dots"></span><input id="f-name" value="Exemplo"></div>
+          <div class="field"><label for="f-date">Data</label><span class="dots"></span><input id="f-date" value="15/05/1990" inputmode="numeric"></div>
+          <div class="field"><label for="f-time">Hora do relógio</label><span class="dots"></span><input id="f-time" value="10:30" inputmode="numeric"></div>
+          <div class="field"><label for="f-city">Cidade</label><span class="dots"></span><input id="f-city" value="São Paulo, SP"></div>
+          <p class="tz"><b>UTC−03:00</b> · sem horário de verão<small>America/Sao_Paulo · tzdata 2026f</small></p>
+          <div class="opts" role="radiogroup" aria-label="Nodos">
+            <label><input type="radio" name="node" checked> nodo verdadeiro</label>
+            <label><input type="radio" name="node"> nodo médio</label>
+          </div>
+          <button class="seal" type="submit">Calcular o mapa</button>
+        </form>
+
+        <div class="notes">
+          <h2>Notas da lâmina</h2>
+          <dl id="notes"></dl>
+          <p class="marginal">Nenhum aviso: latitude dentro do domínio de Placidus e hora resolvida sem ambiguidade.</p>
+        </div>
+      </aside>
+    </section>
+
+    <section class="tables">
+      <div><table><caption>Tábua das dignidades</caption>
+        <thead><tr><th>Planeta</th><th>Lugar</th><th>Dom</th><th>Exa</th><th>Tri</th><th>Ter</th><th>Fac</th><th>Pont.</th></tr></thead>
+        <tbody id="dign"></tbody></table></div>
+      <div><table><caption>Tábua dos aspectos</caption>
+        <thead><tr><th></th><th>Aspecto</th><th></th><th>Orbe</th><th></th></tr></thead>
+        <tbody id="asp"></tbody></table></div>
+    </section>
+  </main>
+
+  <footer>
+    <span class="orn" aria-hidden="true">· ✦ ·</span>
+    Algedi, software livre sob a AGPL-3.0 · <a href="#">código-fonte</a>
+  </footer>
+</div>
+
+<script src="shared/sample-chart.js"></script>
+<script src="shared/astro-kit.js"></script>
+<script>
+(function () {
+  const chart = SAMPLE.chart;
+  Kit.injectSprite();
+
+  const svg = document.getElementById("wheel");
+  Kit.drawWheel(svg, chart, {
+    size: 640, r: { outer: 296, signIn: 252, tickIn: 236, body: 206, aspect: 158, stars: 244 },
+    signGlyph: 26, bodyGlyph: 24, labelOffset: 25,
+    decorate(a) {
+      // Rosa dos ventos de 16 pontas, atrás de tudo.
+      const rose = a.el("g", { class: "rose" }); a.svg.insertBefore(rose, a.svg.firstChild);
+      for (let i = 0; i < 16; i++) {
+        const big = i % 4 === 0, mid = i % 2 === 0;
+        const len = big ? 318 : mid ? 250 : 200, w = big ? 14 : 8;
+        const t = i * Math.PI / 8;
+        const tip = [a.c + Math.cos(t) * len, a.c + Math.sin(t) * len];
+        const l = [a.c + Math.cos(t + Math.PI / 2) * w, a.c + Math.sin(t + Math.PI / 2) * w];
+        const r = [a.c + Math.cos(t - Math.PI / 2) * w, a.c + Math.sin(t - Math.PI / 2) * w];
+        a.el("path", { d: `M${l}L${tip}L${a.c} ${a.c}Z`, class: "fill" }, rose);
+        a.el("path", { d: `M${l}L${tip}L${r}` }, rose);
+      }
+      a.el("circle", { cx: a.c, cy: a.c, r: 312, fill: "none", stroke: "var(--rule)", "stroke-width": .6 }, rose);
+      // Hachura a bico-de-pena no anel dos graus.
+      const clip = a.el("clipPath", { id: "tickring" }, a.svg);
+      a.el("path", { d: `M${a.c - a.r.signIn} ${a.c}a${a.r.signIn} ${a.r.signIn} 0 1 0 ${a.r.signIn * 2} 0a${a.r.signIn} ${a.r.signIn} 0 1 0 ${-a.r.signIn * 2} 0Z
+        M${a.c - a.r.tickIn} ${a.c}a${a.r.tickIn} ${a.r.tickIn} 0 1 1 ${a.r.tickIn * 2} 0a${a.r.tickIn} ${a.r.tickIn} 0 1 1 ${-a.r.tickIn * 2} 0Z`, "clip-rule": "evenodd" }, clip);
+      const hatch = a.el("g", { class: "hatch", "clip-path": "url(#tickring)" }); a.svg.insertBefore(hatch, a.layers.ticks);
+      for (let x = -40; x < 680; x += 3.2) a.el("line", { x1: x, y1: 0, x2: x + 60, y2: 640 }, hatch);
+      // Graus a cada 10° dentro de cada signo, em itálico miúdo.
+      const g = a.el("g", {}, a.layers.ticks);
+      for (let d = 10; d < 360; d += 10) {
+        if (d % 30 === 0) continue;
+        const [x, y] = a.P(d, a.r.tickIn - 8);
+        const t = a.el("text", { x, y, class: "deglabel", "text-anchor": "middle", "dominant-baseline": "central" }, g);
+        t.textContent = d % 30;
+      }
+    },
+  });
+
+  // Notas da lâmina.
+  const dl = document.getElementById("notes");
+  const add = (t, ...v) => { const dt = document.createElement("dt"); dt.textContent = t; const dd = document.createElement("dd"); dd.append(...v); dl.append(dt, dd); };
+  add("Ascendente", Kit.lonText(chart.angles.asc).text);
+  add("Meio do Céu", Kit.lonText(chart.angles.mc).text);
+  for (const [k, lbl] of [["asc", "Almuten do Asc."], ["mc", "Almuten do MC"], ["fortune", "Almuten da Fortuna"]]) {
+    const p = chart.almuten[k].planets[0]; add(lbl, Kit.glyphHTML(p), " " + Kit.name(p));
+  }
+  const fort = chart.parts.find((p) => p.id === "fortune"), spir = chart.parts.find((p) => p.id === "spirit");
+  add("Fortuna", Kit.lonText(fort.longitude).text);
+  add("Espírito", Kit.lonText(spir.longitude).text);
+  add("Nodo Norte", Kit.lonText(chart.nodes.north.longitude).text + " (verdadeiro)");
+  add("Estrelas", chart.star_conjunctions.map((s) => `${s.star} com ${Kit.name(s.point)}`).join("; "));
+
+  Kit.dignityRows(document.getElementById("dign"), chart);
+  Kit.aspectRows(document.getElementById("asp"), chart);
+
+  const btn = document.getElementById("theme");
+  btn.addEventListener("click", () => {
+    const night = document.documentElement.dataset.theme !== "prussian";
+    document.documentElement.dataset.theme = night ? "prussian" : "paper";
+    btn.setAttribute("aria-pressed", String(night));
+    btn.textContent = night ? "lâmina em papel" : "lâmina noturna";
+  });
+  if (location.hash === "#noturno") btn.click();
+})();
+</script>
+</body>
+</html>

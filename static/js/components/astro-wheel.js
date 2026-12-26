@@ -135,13 +135,31 @@ const fmtDeg = (lon) => formatLon(lon).text;
 class AstroWheel extends HTMLElement {
   #chart = null;
   #reflections = { antiscia: false, contra: false };
+  #baseSheet;
 
   constructor() {
     super();
     const root = this.attachShadow({ mode: "open" });
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(STYLE); // folha construída: compatível com CSP sem inline
+    this.#baseSheet = sheet;
     root.adoptedStyleSheets = [sheet];
+  }
+
+  set colors(value) {
+    const rules = [];
+    const hex = (v) => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
+    for (const id of Object.keys(PLANET_COLORS)) {
+      const color = value?.planets?.[id];
+      if (hex(color)) rules.push(`.body-${id} { color: ${color}; }`);
+    }
+    for (const sign of SIGNS) {
+      const color = value?.mode === "signs" ? value?.signs?.[sign.id] : value?.elements?.[sign.element];
+      if (hex(color)) rules.push(`.sector.sign-${sign.id} { fill: ${color}; } .sign.sign-${sign.id} { color: ${color}; }`);
+    }
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(rules.join("\n"));
+    this.shadowRoot.adoptedStyleSheets = [this.#baseSheet, sheet];
   }
 
   set chart(value) {
@@ -194,9 +212,9 @@ class AstroWheel extends HTMLElement {
     const g = el("g", { class: "zodiac" }, svg);
     SIGNS.forEach((s, i) => {
       const a = i * 30;
-      el("path", { class: `sector ${s.element}`, d: sectorPath(R.zodiacIn, R.outer, a, a + 30, asc) }, g);
+      el("path", { class: `sector ${s.element} sign-${s.id}`, d: sectorPath(R.zodiacIn, R.outer, a, a + 30, asc) }, g);
       const [x, y] = polar(C, C, R.glyphSign, a + 15, asc);
-      const sg = glyphAt(g, s.id, x, y, 24, `sign ${s.element}`);
+      const sg = glyphAt(g, s.id, x, y, 24, `sign ${s.element} sign-${s.id}`);
       title(sg, s.name);
     });
     for (const r of [R.outer, R.zodiacIn, R.degreeIn, R.aspect]) {
@@ -254,7 +272,7 @@ class AstroWheel extends HTMLElement {
       const { sign, text } = formatLon(lon);
       const d = el("text", { class: "deg", x: x - 5, y: y + 8, "text-anchor": "middle", "dominant-baseline": "central" }, control);
       d.textContent = text;
-      glyphAt(control, sign.id, x + 22, y + 8, 11, `sign ${sign.element}`);
+      glyphAt(control, sign.id, x + 22, y + 8, 11, `sign ${sign.element} sign-${sign.id}`);
       const description = `${label} ${text} ${sign.name}`;
       control.setAttribute("aria-label", description);
       title(control, description);
@@ -294,7 +312,7 @@ class AstroWheel extends HTMLElement {
       el("line", { class: it.cls === "point" ? "leader point-leader" : "leader", x1: tx2, y1: ty2, x2: lx, y2: ly }, g);
       const [x, y] = polar(C, C, R.planet, shown[k], asc);
       const bg = glyphAt(g, info.glyph, x, y, it.cls === "planet" ? 22 : 17,
-        it.cls === "planet" && PLANET_COLORS[it.id] ? `${it.cls} planet-${PLANET_COLORS[it.id]}` : it.cls);
+        it.cls === "planet" && PLANET_COLORS[it.id] ? `${it.cls} planet-${PLANET_COLORS[it.id]} body-${it.id}` : it.cls);
       const label = `${info.name} ${fmtDeg(it.lon)}${it.retro ? " retrógrado" : ""}`;
       title(bg, label);
       {
@@ -344,7 +362,7 @@ class AstroWheel extends HTMLElement {
     items.forEach((item, i) => {
       const [x, y] = polar(C, C, 153, shown[i], asc);
       const name = `${glyphFor(item.id)?.name ?? item.id} · ${item.kind === "contra" ? "contra-antíscia" : "antíscia"} ${fmtDeg(item.lon)}`;
-      const group = glyphAt(layer, item.id, x, y, 19, `reflection planet-${PLANET_COLORS[item.id] ?? ""}`);
+      const group = glyphAt(layer, item.id, x, y, 19, `reflection planet-${PLANET_COLORS[item.id] ?? ""} body-${item.id}`);
       group.prepend(el("circle", { class: "planet-hit", cx: x, cy: y, r: 13 }));
       const marker = el("g", { class: "planet-marker", "aria-hidden": "true" }, group);
       el("circle", { cx: x, cy: y, r: 14 }, marker);

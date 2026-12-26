@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildPdf, pdfString } from "../../static/js/wheel/pdf.js";
-import { fileBase, rasterize, resolveVars } from "../../static/js/wheel/export.js";
+import { fileBase, rasterize, resolveVars, wheelSvg } from "../../static/js/wheel/export.js";
 
 test("pdfString escapa e codifica em WinAnsi", () => {
   assert.equal(pdfString("a(b)\\c"), "(a\\(b\\)\\\\c)");
@@ -60,6 +60,43 @@ test("resolveVars", () => {
   const read = (n) => vars[n] ?? "";
   assert.equal(resolveVars("fill: var(--a);", read), "fill: #111;");
   assert.equal(resolveVars("o: var(--x, 0.18);", read), "o: 0.18;");
+});
+
+test("SVG usado por PNG e PDF preserva a folha de cores personalizadas", async () => {
+  const original = { document: globalThis.document, getComputedStyle: globalThis.getComputedStyle,
+    DOMParser: globalThis.DOMParser, XMLSerializer: globalThis.XMLSerializer, fetch: globalThis.fetch };
+  const wheel = {
+    hasAttribute: () => false,
+    shadowRoot: {
+      querySelector: () => ({ cloneNode: () => ({
+        querySelectorAll: () => [], setAttribute() {}, prepend(...nodes) { this.nodes = nodes; },
+      }) }),
+      adoptedStyleSheets: [
+        { cssRules: [{ cssText: ".sector.fire { fill: var(--color-fire); }" }] },
+        { cssRules: [{ cssText: ".sector.sign-aries { fill: #123456; }" },
+          { cssText: ".body-sun { color: #abcdef; }" }] },
+      ],
+    },
+  };
+  globalThis.document = {
+    body: { append() {} },
+    createElement: () => ({ dataset: {}, remove() {} }),
+    createElementNS: () => ({ setAttribute() {}, textContent: "" }),
+  };
+  globalThis.getComputedStyle = (probe) => ({ getPropertyValue: () => probe.dataset.theme === "parchment" ? "#a8332e" : "#e06a5f" });
+  globalThis.fetch = async () => ({ ok: true, text: async () => "<svg/>" });
+  globalThis.DOMParser = class { parseFromString() { return { getElementById: () => null }; } };
+  globalThis.XMLSerializer = class { serializeToString(svg) { return svg.nodes[0].textContent; } };
+  try {
+    for (const theme of [null, "parchment"]) {
+      const svg = await wheelSvg(wheel, theme, null, true);
+      assert.match(svg, /\.sector\.sign-aries\s*\{\s*fill:\s*#123456/);
+      assert.match(svg, /\.body-sun\s*\{\s*color:\s*#abcdef/);
+      assert.ok(svg.indexOf("#123456") > svg.indexOf(".sector.fire"));
+    }
+  } finally {
+    Object.assign(globalThis, original);
+  }
 });
 
 test("rasterização carrega a imagem com URL data permitida pela política do servidor", async () => {

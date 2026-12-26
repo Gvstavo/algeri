@@ -122,9 +122,9 @@ export async function wheelPngBlob(wheel, scale = 3) {
   return (await rasterize(await wheelSvg(wheel, null, null, true), scale, "image/png")).blob;
 }
 
-// PDF em A4 com a roda nas cores do pergaminho (o tema de impressão), em fundo branco.
+// PDF em A4 com fundo branco e tema pergaminho; cores personalizadas são mantidas.
 export async function wheelPdfBlob(wheel, { title, subtitle, chart, time, birth, warnings }) {
-  const { blob, width, height } = await rasterize(await wheelSvg(wheel, "parchment", "#ffffff"), 3, "image/jpeg", 0.92);
+  const { blob, width, height } = await rasterize(await wheelSvg(wheel, "parchment", "#ffffff", true), 3, "image/jpeg", 0.92);
   const jpeg = new Uint8Array(await blob.arrayBuffer());
   return new Blob([buildPdf({ jpeg, width, height, title, subtitle, sections: chartReport({ chart, time, birth, warnings }) })], { type: "application/pdf" });
 }

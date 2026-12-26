@@ -96,7 +96,11 @@ table.data.list td a { font-weight: 500; }
 .tabs a[aria-current="page"] { border-bottom-color: var(--color-accent); font-weight: 600; }
 
 .notes-panel { max-width: 48rem; margin-top: var(--space-8); }
+.planetarium-panel .notes-panel { max-width: none; }
 .note-editor { margin-bottom: var(--space-6); }
+.rich-toolbar { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-bottom: var(--space-2); }
+.rich-toolbar button { padding: var(--space-1) var(--space-2); font-size: var(--text-sm); }
+.rich-editor { min-height: 20rem; width: 100%; box-sizing: border-box; padding: var(--space-2) var(--space-3); border: var(--stroke-thin) solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); overflow-wrap: anywhere; }
 .notes { display: grid; gap: var(--space-4); }
 .note { border: var(--stroke-thin) solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-4);
   background: var(--color-surface); }

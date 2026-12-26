@@ -664,6 +664,8 @@ static cJSON *settings_json(const Settings *st)
     cJSON *j = cJSON_CreateObject();
     cJSON_AddStringToObject(j, "theme", st->theme);
     cJSON_AddStringToObject(j, "chart_theme", st->chart_theme);
+    cJSON *colors = st->visual_colors_json[0] ? cJSON_Parse(st->visual_colors_json) : NULL;
+    cJSON_AddItemToObject(j, "visual_colors", colors ? colors : cJSON_CreateNull());
     cJSON_AddStringToObject(j, "node_type", st->node_type);
     cJSON *parts = cJSON_Parse(st->default_parts_json);
     cJSON_AddItemToObject(j, "default_parts", parts ? parts : cJSON_CreateArray());
@@ -672,6 +674,31 @@ static cJSON *settings_json(const Settings *st)
     cJSON_AddBoolToObject(j, "show_antiscia", st->show_antiscia);
     cJSON_AddBoolToObject(j, "show_contra_antiscia", st->show_contra_antiscia);
     return j;
+}
+
+/* Aceita apenas paletas completas e cores hexadecimais, sem CSS arbitrário. */
+static bool valid_palette(const cJSON *obj, const char *const *keys, size_t count)
+{
+    if (!cJSON_IsObject(obj) || cJSON_GetArraySize(obj) != (int)count) return false;
+    for (size_t i = 0; i < count; i++) {
+        const cJSON *color = cJSON_GetObjectItemCaseSensitive(obj, keys[i]);
+        if (!cJSON_IsString(color) || strlen(color->valuestring) != 7 || color->valuestring[0] != '#' ||
+            strspn(color->valuestring + 1, "0123456789abcdefABCDEF") != 6) return false;
+    }
+    return true;
+}
+
+static bool valid_visual_colors(const cJSON *value)
+{
+    static const char *const planets[] = {"sun", "moon", "mercury", "venus", "mars", "jupiter", "saturn"};
+    static const char *const elements[] = {"fire", "earth", "air", "water"};
+    static const char *const signs[] = {"aries", "taurus", "gemini", "cancer", "leo", "virgo", "libra", "scorpio", "sagittarius", "capricorn", "aquarius", "pisces"};
+    if (!cJSON_IsObject(value) || cJSON_GetArraySize(value) != 4) return false;
+    const char *mode = string_field(value, "mode");
+    return mode && (!strcmp(mode, "elements") || !strcmp(mode, "signs")) &&
+        valid_palette(cJSON_GetObjectItemCaseSensitive(value, "planets"), planets, 7) &&
+        valid_palette(cJSON_GetObjectItemCaseSensitive(value, "elements"), elements, 4) &&
+        valid_palette(cJSON_GetObjectItemCaseSensitive(value, "signs"), signs, 12);
 }
 
 /* Valida o Settings do corpo; devolve o campo inválido ou NULL. */
@@ -693,6 +720,20 @@ static const char *parse_settings(const cJSON *root, Settings *out)
             return "chart_theme";
         }
         snprintf(out->chart_theme, sizeof out->chart_theme, "%s", chart_theme);
+    }
+    const cJSON *colors = cJSON_GetObjectItemCaseSensitive(root, "visual_colors");
+    if (colors) {
+        if (cJSON_IsNull(colors)) out->visual_colors_json[0] = '\0';
+        else {
+            if (!valid_visual_colors(colors)) return "visual_colors";
+            char *serialized = cJSON_PrintUnformatted(colors);
+            if (!serialized || strlen(serialized) >= sizeof out->visual_colors_json) {
+                cJSON_free(serialized);
+                return "visual_colors";
+            }
+            snprintf(out->visual_colors_json, sizeof out->visual_colors_json, "%s", serialized);
+            cJSON_free(serialized);
+        }
     }
     snprintf(out->node_type, sizeof out->node_type, "%s", node);
     unsigned mask = 0;

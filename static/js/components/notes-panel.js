@@ -20,25 +20,47 @@ export function renderMarkdown(md) {
 
 let seq = 0;
 
-function editor({ title = "", body = "", submitLabel, onSave, onCancel }) {
+function editor({ title = "", body = "", submitLabel, onSave, onCancel, rich = false, showTitle = true }) {
   const p = `ne${++seq}`;
   const t = h("input", { id: `${p}-t`, type: "text", maxlength: 200, value: title, required: true });
-  const b = h("textarea", { id: `${p}-b`, rows: 8, maxlength: 32768 });
-  b.value = body;
+  const b = rich
+    ? h("div", { id: `${p}-b`, class: "rich-editor", contenteditable: "true", role: "textbox", "aria-multiline": "true", "aria-labelledby": `${p}-label` })
+    : h("textarea", { id: `${p}-b`, rows: 8, maxlength: 32768 });
+  if (!rich) b.value = body;
+  const tools = rich && h("div", { class: "rich-toolbar", role: "group", "aria-label": "Formatação do texto" },
+    ...[["Negrito", "bold"], ["Itálico", "italic"], ["Sublinhado", "underline"],
+      ["Tachado", "strikeThrough"], ["Parágrafo", "formatBlock", "p"],
+      ["Título", "formatBlock", "h3"], ["Subtítulo", "formatBlock", "h4"],
+      ["Citação", "formatBlock", "blockquote"], ["Lista", "insertUnorderedList"],
+      ["Lista numerada", "insertOrderedList"], ["Desfazer", "undo"], ["Refazer", "redo"]].map(([label, command, value]) => {
+      const button = h("button", { type: "button", title: label, "aria-label": label }, label);
+      button.addEventListener("mousedown", (event) => event.preventDefault());
+      button.addEventListener("click", () => { b.focus(); document.execCommand(command, false, value ?? null); });
+      return button;
+    }));
+  if (rich) {
+    b.addEventListener("paste", (event) => {
+      event.preventDefault();
+      document.execCommand("insertText", false, event.clipboardData.getData("text/plain"));
+    });
+    b.addEventListener("drop", (event) => event.preventDefault());
+  }
   const error = h("p", { class: "error", role: "alert" });
   const save = h("button", { type: "submit", class: "primary" }, submitLabel);
   const form = h("form", { class: "note-editor no-print" },
-    h("label", { for: t.id }, "Título"), t,
-    h("label", { for: b.id }, "Texto (markdown)"), b, error,
+    showTitle ? [h("label", { for: t.id }, "Título"), t] : null,
+    h("label", { id: `${p}-label`, for: b.id }, rich ? "Texto da análise" : "Texto (markdown)"), tools, b, error,
     h("div", { class: "actions" }, save,
       onCancel && h("button", { type: "button", class: "ghost", onclick: onCancel }, "Cancelar")));
   form.addEventListener("submit", (e) => {
     e.preventDefault();
-    if (!t.value.trim()) return void (error.textContent = "Dê um título à nota.");
+    if (showTitle && !t.value.trim()) return void (error.textContent = "Dê um título à nota.");
     error.textContent = "";
     withBusy(save, async () => {
       try {
-        await onSave(t.value.trim(), b.value);
+        const content = rich ? DOMPurify.sanitize(b.innerHTML, { ALLOWED_TAGS: ["p", "div", "br", "b", "strong", "i", "em", "u", "s", "strike", "h3", "h4", "blockquote", "ul", "ol", "li"], ALLOWED_ATTR: [] }) : b.value;
+        if (content.length > 32768) return void (error.textContent = "O texto é longo demais.");
+        await onSave(showTitle ? t.value.trim() : title || "Análise", content);
       } catch (err) {
         error.textContent = err.message;
       }
@@ -49,7 +71,7 @@ function editor({ title = "", body = "", submitLabel, onSave, onCancel }) {
 
 // opts: { heading, list(cursor) → {notes, next_cursor}, create(title, body) → Note,
 // showChartLink }
-export function notesPanel({ heading, list, create, showChartLink = false }) {
+export function notesPanel({ heading, list, create, showChartLink = false, rich = false }) {
   const items = h("div", { class: "notes" });
   const status = h("p", { class: "muted", "aria-live": "polite" });
   const more = h("button", { type: "button", class: "ghost no-print", hidden: true }, "Carregar mais");
@@ -66,7 +88,7 @@ export function notesPanel({ heading, list, create, showChartLink = false }) {
         h("button", { type: "button", class: "ghost", onclick: edit }, "Editar"),
         h("button", { type: "button", class: "ghost danger", onclick: remove }, "Excluir")));
     const edit = () => box.replaceChildren(editor({
-      title: n.title, body: n.body_md, submitLabel: "Salvar", onCancel: show,
+      title: n.title, body: n.body_md, submitLabel: "Salvar", onCancel: show, showTitle: !rich,
       async onSave(title, body) { n = await notesApi.update(n.id, title, body); show(); },
     }));
     async function remove() {
@@ -96,12 +118,13 @@ export function notesPanel({ heading, list, create, showChartLink = false }) {
   more.addEventListener("click", () => withBusy(more, load));
 
   const add = editor({
-    submitLabel: "Adicionar nota",
+    submitLabel: rich ? "Salvar análise" : "Adicionar nota", rich, showTitle: !rich,
     async onSave(title, body) {
       const n = await create(title, body);
       items.prepend(noteNode(n));
       status.textContent = "";
       add.reset();
+      if (rich) add.querySelector(".rich-editor").replaceChildren();
     },
   });
   load();

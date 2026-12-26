@@ -20,7 +20,7 @@ export function glyphOnly(id) {
 // "24°27′ ♉" com o glifo do signo e o nome acessível.
 export function position(lon, retrograde = false) {
   const { sign, text } = formatLon(lon);
-  return h("span", { class: `pos el-${sign.element}` },
+  return h("span", { class: `pos el-${sign.element} sign-${sign.id}` },
     h("span", { class: "num" }, text), " ", glyph(sign.id, sign.name),
     retrograde ? h("abbr", { title: "retrógrado", class: "retro" }, " R") : null);
 }

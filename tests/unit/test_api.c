@@ -696,6 +696,29 @@ static void test_account(void)
     TEST_ASSERT_EQUAL_STRING("chart_theme", error_field(&r));
     cJSON_Delete(r.json);
 
+    /* Paletas completas são persistidas e atualizações antigas as preservam. */
+    r = call_auth("PUT", "/api/account/settings",
+                  "{\"theme\":\"night\",\"node_type\":\"true\",\"default_parts\":[],\"visual_colors\":{"
+                  "\"mode\":\"signs\",\"planets\":{\"sun\":\"#112233\",\"moon\":\"#112233\",\"mercury\":\"#112233\",\"venus\":\"#112233\",\"mars\":\"#112233\",\"jupiter\":\"#112233\",\"saturn\":\"#112233\"},"
+                  "\"elements\":{\"fire\":\"#112233\",\"earth\":\"#112233\",\"air\":\"#112233\",\"water\":\"#112233\"},"
+                  "\"signs\":{\"aries\":\"#abcdef\",\"taurus\":\"#112233\",\"gemini\":\"#112233\",\"cancer\":\"#112233\",\"leo\":\"#112233\",\"virgo\":\"#112233\",\"libra\":\"#112233\",\"scorpio\":\"#112233\",\"sagittarius\":\"#112233\",\"capricorn\":\"#112233\",\"aquarius\":\"#112233\",\"pisces\":\"#112233\"}}}", cb, sb);
+    TEST_ASSERT_EQUAL_INT(200, r.status);
+    cJSON_Delete(r.json);
+    r = call_auth("PUT", "/api/account/settings",
+                  "{\"theme\":\"night\",\"node_type\":\"true\",\"default_parts\":[]}", cb, sb);
+    TEST_ASSERT_EQUAL_STRING("#abcdef", cJSON_GetObjectItem(cJSON_GetObjectItem(cJSON_GetObjectItem(r.json, "visual_colors"), "signs"), "aries")->valuestring);
+    cJSON_Delete(r.json);
+    r = call_auth("PUT", "/api/account/settings",
+                  "{\"theme\":\"night\",\"node_type\":\"true\",\"default_parts\":[],\"visual_colors\":{\"mode\":\"signs\"}}", cb, sb);
+    TEST_ASSERT_EQUAL_INT(400, r.status);
+    TEST_ASSERT_EQUAL_STRING("visual_colors", error_field(&r));
+    cJSON_Delete(r.json);
+    r = call_auth("PUT", "/api/account/settings",
+                  "{\"theme\":\"night\",\"node_type\":\"true\",\"default_parts\":[],\"visual_colors\":null}", cb, sb);
+    TEST_ASSERT_EQUAL_INT(200, r.status);
+    TEST_ASSERT_TRUE(cJSON_IsNull(cJSON_GetObjectItem(r.json, "visual_colors")));
+    cJSON_Delete(r.json);
+
     /* Exportação: anexo com conta, preferências, mapas e notas; sem csrf. */
     r = call_auth("POST", "/api/notes", "{\"title\":\"Geral\",\"body_md\":\"linha \\\"1\\\"\\n2\"}", ca, sa);
     TEST_ASSERT_EQUAL_INT(201, r.status);

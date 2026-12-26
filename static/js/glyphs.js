@@ -79,7 +79,7 @@ export function signAt(longitude) {
 export function glyph(id, label) {
   if (!SPRITE_IDS.has(id)) id = "lot";
   const svg = document.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("class", `glyph${PLANET_COLORS[id] ? ` planet-${PLANET_COLORS[id]}` : ""}`);
+  svg.setAttribute("class", `glyph${PLANET_COLORS[id] ? ` planet-${PLANET_COLORS[id]} body-${id}` : ""}`);
   if (label) {
     svg.setAttribute("role", "img");
     svg.setAttribute("aria-label", label);

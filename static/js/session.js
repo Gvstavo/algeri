@@ -2,6 +2,7 @@
 // tema. O cookie é HttpOnly; aqui fica só o que /api/auth/me devolve.
 import { h } from "./dom.js";
 import { ApiError, account, auth, setCsrf } from "./api.js";
+import { SIGNS, PLANET_COLORS } from "./glyphs.js";
 
 export const DEFAULT_SETTINGS = { theme: "night", chart_theme: "sect", node_type: "true", default_parts: [], moieties: null, show_antiscia: false, show_contra_antiscia: false };
 
@@ -12,6 +13,21 @@ export const currentSettings = () => session.settings ?? DEFAULT_SETTINGS;
 const listeners = [];
 export const onSessionChange = (fn) => listeners.push(fn);
 const notify = () => listeners.forEach((fn) => fn(session));
+const visualSheet = new CSSStyleSheet();
+document.adoptedStyleSheets = [...document.adoptedStyleSheets, visualSheet];
+
+export function applyVisualColors(value) {
+  const rules = [];
+  const hex = (v) => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
+  for (const id of Object.keys(PLANET_COLORS)) {
+    if (hex(value?.planets?.[id])) rules.push(`.glyph.body-${id} { color: ${value.planets[id]}; }`);
+  }
+  for (const sign of SIGNS) {
+    const color = value?.mode === "signs" ? value?.signs?.[sign.id] : value?.elements?.[sign.element];
+    if (hex(color)) rules.push(`.pos.sign-${sign.id} { color: ${color}; }`);
+  }
+  visualSheet.replaceSync(rules.join("\n"));
+}
 
 export function applyTheme(theme) {
   if (theme !== "night" && theme !== "parchment") return;
@@ -26,6 +42,7 @@ export async function signedIn(me) {
   try {
     session.settings = await account.settings();
     applyTheme(session.settings.theme);
+    applyVisualColors(session.settings.visual_colors);
   } catch {
     session.settings = null;
   }
@@ -37,6 +54,7 @@ export function signedOut() {
   sessionStorage.removeItem("algedi_last"); // último mapa calculado (dados de nascimento)
   session.user = null;
   session.settings = { ...DEFAULT_SETTINGS };
+  applyVisualColors(null);
   notify();
 }
 

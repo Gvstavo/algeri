@@ -309,7 +309,9 @@ Query: `date`, `time`, `tz_id`, `longitude`, e opcionalmente `mode`,
   "show_contra_antiscia": false}`. Os campos de antíscia são booleanos; se
   omitidos no PUT, preservam o valor anterior. `chart_theme` escolhe se o mapa
   acompanha o tema do sistema ou a seita; se omitido no PUT, preserva o valor
-  anterior. O padrão é `sect`.
+  anterior. O padrão é `sect`. `visual_colors` é `null` para as cores originais
+  ou um objeto com `mode` (`elements` ou `signs`) e paletas completas `planets`,
+  `elements` e `signs`, com cores `#RRGGBB`. A omissão no PUT preserva a escolha.
 - `GET /api/account/export` → 200, `Content-Disposition: attachment`, JSON
   com `account` (`email`, `display_name`, `created_at`, sem `csrf_token`),
   `settings`, `charts` (com `birth`) e `notes` (LGPD).

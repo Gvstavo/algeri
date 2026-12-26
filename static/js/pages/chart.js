@@ -31,7 +31,7 @@ async function loadLast() {
 }
 
 // Cabeçalho, avisos, roda e tabelas. extra: nós a mais nos avisos.
-export function chartView({ title, birth, result, extraWarnings = [], reflections = null }) {
+export function chartView({ title, birth, result, extraWarnings = [], reflections = null, analysis = null }) {
   const { chart, time } = result;
   document.body.dataset.chartSect = chart.sect;
   document.body.dataset.chartTheme = session.settings?.chart_theme ?? "sect";
@@ -43,6 +43,7 @@ export function chartView({ title, birth, result, extraWarnings = [], reflection
   const when = formatBirthLocal(birth.date, birth.time);
   const subtitle = `${place} · ${when} · ${time.result.label} · ${sect}`;
   const wheel = h("astro-wheel", {});
+  wheel.colors = session.settings?.visual_colors;
   const selectedReflections = reflections ?? { antiscia: !!session.settings?.show_antiscia, contra: !!session.settings?.show_contra_antiscia };
   wheel.reflections = selectedReflections;
   wheel.chart = chart;
@@ -103,6 +104,7 @@ export function chartView({ title, birth, result, extraWarnings = [], reflection
     ["Dignidades", h("div", { class: "planetarium-panel tables" }, make("dignity-table"))],
     ["Aspectos", h("div", { class: "planetarium-panel tables" }, make("aspect-table"))],
     ["Pontos", h("div", { class: "planetarium-panel tables points-panel" }, make("points-table"), make("stars-table"))],
+    ["Análise", h("div", { class: "planetarium-panel" }, analysis ?? h("p", {}, "Salve o mapa para escrever e guardar suas análises."))],
     ["Exportar", h("div", { class: "planetarium-panel" }, wheelExport(wheel, { title, subtitle, chart, time, birth, warnings: all.map((item) => item.textContent) }))],
   ];
   const panelHost = h("div", { class: "panel-host" });
