@@ -17,9 +17,9 @@ const MODES = [
 let seq = 0;
 
 // opts: { title, submitLabel, withName, name, initial (BirthInput), defaults
-// (Settings), onSubmit(birth, name) → Promise }. Erros de onSubmit aparecem
+// (Settings), reflectionOptions e onSubmit(birth, name, reflections) → Promise. Erros de onSubmit aparecem
 // no formulário; time_gap/time_ambiguous mostram as opções de fuso.
-export function birthForm({ title, submitLabel, withName = false, nameRequired = true, name = "", initial = null, defaults = {}, onSubmit }) {
+export function birthForm({ title, submitLabel, withName = false, nameRequired = true, name = "", initial = null, defaults = {}, reflectionOptions = null, onSubmit }) {
   const p = `bf${++seq}`;
   const id = (s) => `${p}-${s}`;
   const opts = initial?.options ?? { node_type: defaults.node_type, parts: defaults.default_parts, moieties: defaults.moieties };
@@ -57,6 +57,8 @@ export function birthForm({ title, submitLabel, withName = false, nameRequired =
   const chosen = new Set(opts.parts ?? []);
   const parts = OPTIONAL_PARTS.map(([pid, label]) =>
     h("label", { class: "check" }, h("input", { type: "checkbox", value: pid, checked: chosen.has(pid) }), ` ${label}`));
+  const showAntiscia = h("input", { type: "checkbox", checked: reflectionOptions?.antiscia ?? defaults.show_antiscia });
+  const showContra = h("input", { type: "checkbox", checked: reflectionOptions?.contra ?? defaults.show_contra_antiscia });
   const tzOut = h("div", { class: "tz-result", "aria-live": "polite" });
   const error = h("p", { class: "error", role: "alert" });
   let fold = tz0.fold ?? null;
@@ -123,7 +125,10 @@ export function birthForm({ title, submitLabel, withName = false, nameRequired =
       h("div", { class: "row" }, h("div", {}, h("label", { for: id("mode") }, "Fuso"), mode),
         h("div", {}, h("label", { for: id("offset") }, "Offset manual (±HH:MM)"), offset),
         h("div", {}, h("label", { for: id("node") }, "Nodo"), node)),
-      h("fieldset", {}, h("legend", {}, "Partes opcionais (além de Fortuna e Espírito)"), parts)),
+      h("fieldset", {}, h("legend", {}, "Partes opcionais"), parts),
+      reflectionOptions && h("fieldset", {}, h("legend", {}, "Reflexões na roda"),
+        h("label", { class: "check" }, showAntiscia, " Antíscias"),
+        h("label", { class: "check" }, showContra, " Contra-antíscias"))),
     error, h("button", { type: "submit", class: "primary" }, submitLabel));
 
   form.addEventListener("submit", async (e) => {
@@ -141,7 +146,7 @@ export function birthForm({ title, submitLabel, withName = false, nameRequired =
     const button = form.querySelector("button[type=submit]");
     button.disabled = true;
     try {
-      await onSubmit(b, nameIn?.value.trim());
+      await onSubmit(b, nameIn?.value.trim(), { antiscia: showAntiscia.checked, contra: showContra.checked });
     } catch (err) {
       if (err instanceof ApiError && (err.code === "time_gap" || err.code === "time_ambiguous")) {
         showResolution(err.details.time);

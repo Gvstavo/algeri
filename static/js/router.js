@@ -28,6 +28,7 @@ export function navigate(path, { replace = false } = {}) {
 function render() {
   current?.abort();
   delete document.body.dataset.chartSect;
+  delete document.body.dataset.chartTheme;
   current = new AbortController();
   const m = match(routes, location.pathname);
   outlet.replaceChildren();

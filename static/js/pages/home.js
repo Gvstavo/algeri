@@ -11,9 +11,10 @@ export function renderHome(outlet) {
     submitLabel: "Calcular",
     withName: true, nameRequired: false,
     defaults: currentSettings(),
-    async onSubmit(birth, name) {
+    reflectionOptions: { antiscia: currentSettings().show_antiscia, contra: currentSettings().show_contra_antiscia },
+    async onSubmit(birth, name, reflections) {
       const result = await compute(birth);
-      sessionStorage.setItem("algedi_last", JSON.stringify({ birth, result, name }));
+      sessionStorage.setItem("algedi_last", JSON.stringify({ birth, result, name, reflections }));
       navigate("/mapa");
     },
   }));

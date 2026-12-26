@@ -95,6 +95,9 @@ svg { width: 100%; height: auto; display: block; font-family: var(--font-data); 
 .aspect.harmonic { stroke: var(--color-water); }
 .aspect.tense { stroke: var(--color-fire); }
 .aspect.separating { stroke-dasharray: 4 3; }
+.aspect-control { cursor: pointer; outline: none; }
+.aspect-hit { stroke: transparent; stroke-width: 10; pointer-events: stroke; }
+.aspect-control:hover .aspect, .aspect-control:focus-visible .aspect, .aspect-control.selected .aspect { stroke-width: 3; }
 .error { color: var(--color-danger); font-family: var(--font-data); }
 `;
 
@@ -181,6 +184,9 @@ class AstroWheel extends HTMLElement {
     this.#reflectedBodies(svg, chart, asc);
     this.#stars(svg, chart, asc);
     this.#aspects(svg, chart, asc, bodies);
+    // Mantém os controles dos ângulos acima das linhas e dos demais anéis.
+    const angles = el("g", { class: "houses angle-controls" }, svg);
+    svg.querySelectorAll(".angle-control").forEach((control) => angles.append(control));
     root.replaceChildren(svg); // anexa só o desenho completo
   }
 
@@ -253,7 +259,12 @@ class AstroWheel extends HTMLElement {
       control.setAttribute("aria-label", description);
       title(control, description);
       const select = () => {
+        const deselect = control.classList.contains("selected");
         svg.querySelectorAll(".selected").forEach((node) => node.classList.remove("selected"));
+        if (deselect) {
+          this.dispatchEvent(new CustomEvent("body-select", { detail: null, bubbles: true, composed: true }));
+          return;
+        }
         control.classList.add("selected");
         this.dispatchEvent(new CustomEvent("body-select", { detail: { kind: "angle", id: label.toLowerCase() }, bubbles: true, composed: true }));
       };
@@ -394,11 +405,26 @@ class AstroWheel extends HTMLElement {
       const [x1, y1] = polar(C, C, R.aspect, lons.get(a.first), asc);
       const [x2, y2] = polar(C, C, R.aspect, lons.get(a.second), asc);
       const cls = `aspect ${HARMONIC.has(a.type) ? "harmonic" : "tense"} ${a.applying ? "applying" : "separating"}`;
-      const line = el("line", { class: cls, x1, y1, x2, y2 }, g);
       const first = glyphFor(a.first)?.name ?? a.first;
       const second = glyphFor(a.second)?.name ?? a.second;
       const type = glyphFor(a.type)?.name ?? a.type;
-      title(line, `${first} ${type} ${second}, orbe ${a.orb.toFixed(1)}°, ${a.applying ? "aplicativo" : "separativo"}`);
+      const description = `${first} ${type} ${second}, orbe ${a.orb.toFixed(1)}°, ${a.applying ? "aplicativo" : "separativo"}`;
+      const control = el("g", { class: "aspect-control", tabindex: 0, role: "button", "aria-label": description }, g);
+      el("line", { class: cls, x1, y1, x2, y2 }, control);
+      el("line", { class: "aspect-hit", x1, y1, x2, y2, "aria-hidden": "true" }, control);
+      title(control, description);
+      const select = () => {
+        const deselect = control.classList.contains("selected");
+        svg.querySelectorAll(".selected").forEach((node) => node.classList.remove("selected"));
+        if (!deselect) control.classList.add("selected");
+        this.dispatchEvent(new CustomEvent("body-select", {
+          detail: deselect ? null : { kind: "aspect", aspect: a }, bubbles: true, composed: true,
+        }));
+      };
+      control.addEventListener("click", select);
+      control.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); select(); }
+      });
     }
   }
 }

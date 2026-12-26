@@ -1,5 +1,7 @@
 /* Tema "pergaminho" (claro, também usado na impressão). */
-[data-theme="parchment"] {
+@media screen {
+[data-theme="parchment"],
+body[data-chart-theme="sect"][data-chart-sect="diurnal"] {
   color-scheme: light;
   --color-bg: #f4ecd8;
   --color-surface: #fbf6e9;
@@ -16,6 +18,7 @@
   --color-earth: #4e6b3c;  /* oliva */
   --color-air: #8a6512;    /* ocre */
   --color-water: #2c4e9a;  /* cobalto/índigo */
+}
 }
 
 /* Impressão: as cores do pergaminho, com fundos brancos. Manter em sincronia

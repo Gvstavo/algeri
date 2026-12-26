@@ -31,9 +31,10 @@ async function loadLast() {
 }
 
 // Cabeçalho, avisos, roda e tabelas. extra: nós a mais nos avisos.
-export function chartView({ title, birth, result, extraWarnings = [] }) {
+export function chartView({ title, birth, result, extraWarnings = [], reflections = null }) {
   const { chart, time } = result;
   document.body.dataset.chartSect = chart.sect;
+  document.body.dataset.chartTheme = session.settings?.chart_theme ?? "sect";
   const warnings = [...chart.warnings, ...(time.warnings ?? [])].map((w) => WARNINGS[w] ?? w);
   const make = (tag) => { const el = h(tag, {}); el.chart = chart; return el; };
   const all = [...warnings.map((w) => h("li", {}, w)), ...extraWarnings];
@@ -42,13 +43,23 @@ export function chartView({ title, birth, result, extraWarnings = [] }) {
   const when = formatBirthLocal(birth.date, birth.time);
   const subtitle = `${place} · ${when} · ${time.result.label} · ${sect}`;
   const wheel = h("astro-wheel", {});
-  wheel.reflections = { antiscia: !!session.settings?.show_antiscia, contra: !!session.settings?.show_contra_antiscia };
+  const selectedReflections = reflections ?? { antiscia: !!session.settings?.show_antiscia, contra: !!session.settings?.show_contra_antiscia };
+  wheel.reflections = selectedReflections;
   wheel.chart = chart;
   const info = h("aside", { class: "planet-info", "aria-live": "polite" },
-    h("p", {}, "Selecione um corpo ou ângulo na roda para ver seus dados."));
+    h("p", {}, "Selecione um corpo, ângulo ou aspecto na roda para ver seus dados."));
   wheel.addEventListener("body-select", (event) => {
     if (!event.detail) {
-      info.replaceChildren(h("p", {}, "Selecione um corpo ou ângulo na roda para ver seus dados."));
+      info.replaceChildren(h("p", {}, "Selecione um corpo, ângulo ou aspecto na roda para ver seus dados."));
+      return;
+    }
+    if (event.detail.kind === "aspect") {
+      const a = event.detail.aspect;
+      const name = (id) => glyphFor(id)?.name ?? id;
+      info.replaceChildren(h("h2", {}, name(a.type)),
+        h("p", {}, `${name(a.first)} · ${name(a.second)}`),
+        h("dl", {}, h("dt", {}, "Orbe"), h("dd", {}, orb(a.orb)),
+          h("dt", {}, "Movimento"), h("dd", {}, a.applying ? "aplicativo" : "separativo")));
       return;
     }
     const { id, kind } = event.detail;
@@ -80,10 +91,10 @@ export function chartView({ title, birth, result, extraWarnings = [] }) {
     info.replaceChildren(...details);
   });
   const form = birthForm({ title: "Local e hora", submitLabel: "Calcular mapa", withName: true,
-    nameRequired: false, name: title === place ? "" : title, initial: birth,
-    async onSubmit(nextBirth, name) {
+    nameRequired: false, name: title === place ? "" : title, initial: birth, reflectionOptions: selectedReflections,
+    async onSubmit(nextBirth, name, nextReflections) {
       const nextResult = await compute(nextBirth);
-      sessionStorage.setItem("algedi_last", JSON.stringify({ birth: nextBirth, result: nextResult, name }));
+      sessionStorage.setItem("algedi_last", JSON.stringify({ birth: nextBirth, result: nextResult, name, reflections: nextReflections }));
       navigate("/mapa");
     },
   });
@@ -163,7 +174,7 @@ export function renderChart(outlet, _params, signal) {
     }
     const title = last.name || last.birth.place?.name || "Mapa";
     document.title = `Algedi · ${title}`;
-    outlet.append(...chartView({ title, birth: last.birth, result: last.result }));
+    outlet.append(...chartView({ title, birth: last.birth, result: last.result, reflections: last.reflections }));
     if (session.user && last.birth.place?.tz_id) outlet.append(saveForm(last.birth, last.name));
   }).catch((e) => signal.aborted || outlet.append(h("p", { class: "error", role: "alert" }, e.message)));
 }

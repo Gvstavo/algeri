@@ -674,6 +674,26 @@ static void test_account(void)
     r = call_auth("GET", "/api/account/settings", NULL, cb, NULL);
     TEST_ASSERT_TRUE(cJSON_IsFalse(cJSON_GetObjectItem(r.json, "show_antiscia")));
     TEST_ASSERT_TRUE(cJSON_IsFalse(cJSON_GetObjectItem(r.json, "show_contra_antiscia")));
+    TEST_ASSERT_EQUAL_STRING("sect", str_of(&r, "chart_theme"));
+    cJSON_Delete(r.json);
+
+    r = call_auth("PUT", "/api/account/settings",
+                  "{\"theme\":\"night\",\"node_type\":\"true\",\"default_parts\":[],\"chart_theme\":\"system\"}", cb, sb);
+    TEST_ASSERT_EQUAL_INT(200, r.status);
+    TEST_ASSERT_EQUAL_STRING("system", str_of(&r, "chart_theme"));
+    cJSON_Delete(r.json);
+    r = call_auth("PUT", "/api/account/settings",
+                  "{\"theme\":\"night\",\"node_type\":\"true\",\"default_parts\":[]}", cb, sb);
+    TEST_ASSERT_EQUAL_INT(200, r.status);
+    TEST_ASSERT_EQUAL_STRING("system", str_of(&r, "chart_theme"));
+    cJSON_Delete(r.json);
+    r = call_auth("GET", "/api/account/settings", NULL, cb, NULL);
+    TEST_ASSERT_EQUAL_STRING("system", str_of(&r, "chart_theme"));
+    cJSON_Delete(r.json);
+    r = call_auth("PUT", "/api/account/settings",
+                  "{\"theme\":\"night\",\"node_type\":\"true\",\"default_parts\":[],\"chart_theme\":\"inválido\"}", cb, sb);
+    TEST_ASSERT_EQUAL_INT(400, r.status);
+    TEST_ASSERT_EQUAL_STRING("chart_theme", error_field(&r));
     cJSON_Delete(r.json);
 
     /* Exportação: anexo com conta, preferências, mapas e notas; sem csrf. */

@@ -663,6 +663,7 @@ static cJSON *settings_json(const Settings *st)
 {
     cJSON *j = cJSON_CreateObject();
     cJSON_AddStringToObject(j, "theme", st->theme);
+    cJSON_AddStringToObject(j, "chart_theme", st->chart_theme);
     cJSON_AddStringToObject(j, "node_type", st->node_type);
     cJSON *parts = cJSON_Parse(st->default_parts_json);
     cJSON_AddItemToObject(j, "default_parts", parts ? parts : cJSON_CreateArray());
@@ -685,6 +686,14 @@ static const char *parse_settings(const cJSON *root, Settings *out)
         return "node_type";
     }
     snprintf(out->theme, sizeof out->theme, "%s", theme);
+    const cJSON *chart_theme_field = cJSON_GetObjectItemCaseSensitive(root, "chart_theme");
+    if (chart_theme_field) {
+        const char *chart_theme = string_field(root, "chart_theme");
+        if (!chart_theme || (strcmp(chart_theme, "system") != 0 && strcmp(chart_theme, "sect") != 0)) {
+            return "chart_theme";
+        }
+        snprintf(out->chart_theme, sizeof out->chart_theme, "%s", chart_theme);
+    }
     snprintf(out->node_type, sizeof out->node_type, "%s", node);
     unsigned mask = 0;
     if (!parse_parts(cJSON_GetObjectItemCaseSensitive(root, "default_parts"), &mask)) {

@@ -304,10 +304,12 @@ Query: `date`, `time`, `tz_id`, `longitude`, e opcionalmente `mode`,
   A senha atual passa pelo mesmo limitador do login.
 - `GET /api/account/settings` → 200 `Settings`;
   `PUT /api/account/settings` → `Settings` → 200 `Settings`.
-  `Settings`: `{"theme": "night" | "parchment", "node_type": "true" | "mean",
+  `Settings`: `{"theme": "night" | "parchment", "chart_theme": "system" | "sect", "node_type": "true" | "mean",
   "default_parts": [], "moieties": null, "show_antiscia": false,
   "show_contra_antiscia": false}`. Os campos de antíscia são booleanos; se
-  omitidos no PUT, preservam o valor anterior.
+  omitidos no PUT, preservam o valor anterior. `chart_theme` escolhe se o mapa
+  acompanha o tema do sistema ou a seita; se omitido no PUT, preserva o valor
+  anterior. O padrão é `sect`.
 - `GET /api/account/export` → 200, `Content-Disposition: attachment`, JSON
   com `account` (`email`, `display_name`, `created_at`, sem `csrf_token`),
   `settings`, `charts` (com `birth`) e `notes` (LGPD).

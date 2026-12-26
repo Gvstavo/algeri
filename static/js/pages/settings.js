@@ -25,6 +25,9 @@ function settingsForm() {
   const showContra = h("input", { type: "checkbox", checked: s.show_contra_antiscia });
   const theme = h("select", { id: "set-theme" }, h("option", { value: "night" }, "Céu noturno"),
     h("option", { value: "parchment", selected: s.theme === "parchment" }, "Pergaminho"));
+  const chartTheme = h("select", { id: "set-chart-theme" },
+    h("option", { value: "system", selected: s.chart_theme === "system" }, "Acompanha o tema do sistema"),
+    h("option", { value: "sect", selected: s.chart_theme !== "system" }, "Muda de acordo com a seita"));
   const node = h("select", { id: "set-node" }, h("option", { value: "true" }, "Verdadeiro"),
     h("option", { value: "mean", selected: s.node_type === "mean" }, "Médio"));
   const parts = OPTIONAL_PARTS.map(([id, label]) => h("label", { class: "check" },
@@ -36,7 +39,8 @@ function settingsForm() {
   custom.addEventListener("change", () => moi.forEach((d) => { d.lastChild.disabled = !custom.checked; }));
   const groups = [
     ["geral", "Geral", h("div", {}, h("label", { for: "set-theme" }, "Tema"), theme)],
-    ["mapa", "Mapa", h("div", {}, h("label", { for: "set-node" }, "Nodo padrão"), node,
+    ["mapa", "Mapa", h("div", {}, h("label", { for: "set-chart-theme" }, "Tema do mapa"), chartTheme,
+      h("label", { for: "set-node" }, "Nodo padrão"), node,
       h("fieldset", {}, h("legend", {}, "Partes opcionais marcadas por padrão"), parts))],
     ["reflexoes", "Antíscia", h("fieldset", {}, h("legend", {}, "Exibir na roda"),
       h("label", { class: "check" }, showAntiscia, " Antíscia"),
@@ -79,7 +83,7 @@ function settingsForm() {
     ...panels,
   ], "Salvar preferências", async () => {
     const body = {
-      theme: theme.value, node_type: node.value,
+      theme: theme.value, chart_theme: chartTheme.value, node_type: node.value,
       show_antiscia: showAntiscia.checked, show_contra_antiscia: showContra.checked,
       default_parts: parts.map((l) => l.firstChild).filter((i) => i.checked).map((i) => i.value),
       moieties: custom.checked

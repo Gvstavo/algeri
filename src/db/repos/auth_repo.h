@@ -46,6 +46,7 @@ RepoStatus user_delete(sqlite3 *db, int64_t id);
 
 typedef struct {
     char theme[16];
+    char chart_theme[8];
     char node_type[5];
     char default_parts_json[128];
     char moieties_json[512]; /* "" = padrão */

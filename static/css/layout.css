@@ -178,28 +178,13 @@ table.data.list td a { font-weight: 500; }
 
 /* O céu acompanha a seita do mapa exibido, sem alterar o tema salvo. */
 @media screen {
-  body[data-chart-sect="diurnal"] {
-    color-scheme: light;
-    --color-bg: #d4d9d7;
-    --color-surface: #e4e7e2;
-    --color-surface-raised: #edf0eb;
-    --color-border: #9caeaf;
-    --color-text: #263b48;
-    --color-text-muted: #475e69;
-    --color-accent: #86502e;
-    --color-accent-strong: #304f62;
-    --color-focus: #86502e;
-    --color-danger: #9a403b;
-    --color-fire: #a94439;
-    --color-earth: #536f41;
-    --color-air: #806113;
-    --color-water: #385d9c;
-    background: radial-gradient(ellipse at 50% 20%, #e1e3d9 0%, #c6d3d3 60%, #abbfc4 100%) fixed;
+  body[data-chart-theme="sect"][data-chart-sect="diurnal"] {
+    background: var(--color-bg);
   }
-  body[data-chart-sect="diurnal"] .site-head {
-    background: linear-gradient(rgb(181 198 200 / .8), transparent);
+  body[data-chart-theme="sect"][data-chart-sect="diurnal"] .site-head {
+    background: linear-gradient(#ddd4bf, transparent);
   }
-  body[data-chart-sect="nocturnal"] {
+  body[data-chart-theme="sect"][data-chart-sect="nocturnal"] {
     color-scheme: dark;
     --color-bg: #07122a;
     --color-surface: #0b162c;
@@ -228,7 +213,7 @@ table.data.list td a { font-weight: 500; }
 
 /* Composição do planetário e janelas sobre a roda. */
 @media screen {
-  [data-theme="parchment"] body:not([data-chart-sect]) .site-head {
+  [data-theme="parchment"] body:not([data-chart-theme="sect"]) .site-head {
     background: linear-gradient(#ddd4bf, transparent);
   }
   .planetarium { position: relative; min-height: calc(100vh - 8rem); }
@@ -272,8 +257,7 @@ table.data.list td a { font-weight: 500; }
 @media screen {
   body[data-chart-sect] main { max-width: none; padding: .5rem 1rem 1rem; }
   body[data-chart-sect] .site-head { padding: .5rem 1rem; }
-  body[data-chart-sect="nocturnal"] .planetarium-status { border-top: 1px solid var(--color-border); background: rgb(2 4 11 / .65); }
-  body[data-chart-sect="diurnal"] .planetarium-status { border-top: 1px solid var(--color-border); background: rgb(184 200 198 / .65); }
+  body[data-chart-sect] .planetarium-status { border-top: 1px solid var(--color-border); background: var(--color-surface); }
 }
 @media print {
   .planetarium-panel[hidden] { display: block; }
