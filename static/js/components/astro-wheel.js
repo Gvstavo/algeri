@@ -79,7 +79,7 @@ svg { width: 100%; height: auto; display: block; font-family: var(--font-data); 
 .point { cursor: pointer; }
 .planet-hit { fill: transparent; stroke: none; pointer-events: all; }
 .planet-marker { visibility: hidden; fill: none; stroke: var(--color-accent); stroke-width: 1.4; pointer-events: none; }
-.planet:hover .planet-marker, .planet:focus .planet-marker, .planet.selected .planet-marker,
+.planet:hover .planet-marker, .planet:focus-visible .planet-marker, .planet.selected .planet-marker,
 .point:hover .planet-marker, .point:focus .planet-marker, .point.selected .planet-marker { visibility: visible; }
 .planet:focus, .point:focus { outline: none; }
 :host([hide-houses]) .houses, :host([hide-aspects]) .aspects, :host([hide-stars]) .stars, :host([hide-points]) .point, :host([hide-points]) .point-label, :host([hide-points]) .point-leader { display: none; }
@@ -300,7 +300,12 @@ class AstroWheel extends HTMLElement {
         bg.setAttribute("role", "button");
         bg.setAttribute("aria-label", label);
         const select = () => {
+          const deselect = it.cls === "planet" && bg.classList.contains("selected");
           svg.querySelectorAll(".selected").forEach((node) => node.classList.remove("selected"));
+          if (deselect) {
+            this.dispatchEvent(new CustomEvent("body-select", { detail: null, bubbles: true, composed: true }));
+            return;
+          }
           bg.classList.add("selected");
           this.dispatchEvent(new CustomEvent("body-select", { detail: { kind: it.cls, id: it.id }, bubbles: true, composed: true }));
         };

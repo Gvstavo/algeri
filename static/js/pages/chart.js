@@ -47,6 +47,10 @@ export function chartView({ title, birth, result, extraWarnings = [] }) {
   const info = h("aside", { class: "planet-info", "aria-live": "polite" },
     h("p", {}, "Selecione um corpo ou ângulo na roda para ver seus dados."));
   wheel.addEventListener("body-select", (event) => {
+    if (!event.detail) {
+      info.replaceChildren(h("p", {}, "Selecione um corpo ou ângulo na roda para ver seus dados."));
+      return;
+    }
     const { id, kind } = event.detail;
     const angleLongitudes = { asc: chart.angles.asc, dsc: (chart.angles.asc + 180) % 360,
       mc: chart.angles.mc, ic: (chart.angles.mc + 180) % 360 };

@@ -74,13 +74,14 @@ function renderNav() {
     navigate("/");
   });
   nav.replaceChildren(link("/", "Calcular"),
+    ...(sessionStorage.getItem("algedi_last") ? [link("/mapa", "Mapa atual")] : []),
     ...(session.user
       ? [link("/mapas", "Mapas"), link("/notas", "Notas"), link("/conta", "Conta"), link("/configuracoes", "Configurações"), link("/sobre", "Sobre"), logout]
       : [link("/sobre", "Sobre"), link("/entrar", "Entrar"), link("/cadastro", "Criar conta")]));
   markCurrent(location.pathname);
 }
 onSessionChange(() => { renderNav(); syncToggle(); });
-onNavigate(markCurrent);
+onNavigate(renderNav);
 
 // Rodapé: link do código-fonte (AGPL §13).
 meta().then((m) => {
