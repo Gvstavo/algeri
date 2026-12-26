@@ -10,6 +10,7 @@ import { renderLogin, renderRegister } from "./pages/auth.js";
 import { renderChartEdit, renderChartList, renderChartNew, renderChartShow } from "./pages/charts.js";
 import { renderNotes } from "./pages/notes.js";
 import { renderAccount } from "./pages/account.js";
+import { renderSettings } from "./pages/settings.js";
 
 route("/", renderHome);
 route("/mapa", renderChart);
@@ -22,6 +23,7 @@ route("/mapas/:id", renderChartShow);
 route("/mapas/:id/editar", renderChartEdit);
 route("/notas", renderNotes);
 route("/conta", renderAccount);
+route("/configuracoes", renderSettings);
 route("*", renderNotFound);
 
 // Tema: o da conta (com sessão) ou a escolha local.
@@ -73,7 +75,7 @@ function renderNav() {
   });
   nav.replaceChildren(link("/", "Calcular"),
     ...(session.user
-      ? [link("/mapas", "Mapas"), link("/notas", "Notas"), link("/conta", "Conta"), link("/sobre", "Sobre"), logout]
+      ? [link("/mapas", "Mapas"), link("/notas", "Notas"), link("/conta", "Conta"), link("/configuracoes", "Configurações"), link("/sobre", "Sobre"), logout]
       : [link("/sobre", "Sobre"), link("/entrar", "Entrar"), link("/cadastro", "Criar conta")]));
   markCurrent(location.pathname);
 }
