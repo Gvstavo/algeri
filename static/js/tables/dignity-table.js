@@ -18,6 +18,7 @@ function stateTags(p) {
   const tags = [
     d.domicile && ["domicílio", "good"],
     d.exaltation && ["exaltado", "good"],
+    [1, 4, 7, 10].includes(p.house) && ["Angular", "good"],
     p.joy && [`júbilo (casa ${p.house})`, "good"],
     d.detriment && ["exílio", "bad"],
     d.fall && ["queda", "bad"],
@@ -39,6 +40,7 @@ class DignityTable extends HTMLElement {
       return h("tr", {},
         h("th", { scope: "row" }, label(p.id)),
         h("td", { class: "nowrap" }, position(p.longitude, p.retrograde)),
+        h("td", { class: "num" }, String(p.house)),
         cells,
         h("td", { class: "state" }, stateTags(p)),
         h("td", { class: `num score ${d.score > 0 ? "pos-score" : d.score < 0 ? "neg-score" : ""}` },
@@ -48,6 +50,7 @@ class DignityTable extends HTMLElement {
       caption("Dignidades essenciais (pontuação de Lilly)"),
       h("thead", {}, h("tr", {},
         h("th", { scope: "col" }, "Planeta"), h("th", { scope: "col" }, "Posição"),
+        h("th", { scope: "col" }, "Casa"),
         COLS.map(([, short, full]) => h("th", { scope: "col" }, h("abbr", { title: full }, short))),
         h("th", { scope: "col" }, "Estado"),
         h("th", { scope: "col" }, h("abbr", { title: "Pontos de Lilly" }, "Pts.")))),

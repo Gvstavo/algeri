@@ -19,11 +19,11 @@ let seq = 0;
 // opts: { title, submitLabel, withName, name, initial (BirthInput), defaults
 // (Settings), onSubmit(birth, name) → Promise }. Erros de onSubmit aparecem
 // no formulário; time_gap/time_ambiguous mostram as opções de fuso.
-export function birthForm({ title, submitLabel, withName = false, name = "", initial = null, defaults = {}, onSubmit }) {
+export function birthForm({ title, submitLabel, withName = false, nameRequired = true, name = "", initial = null, defaults = {}, onSubmit }) {
   const p = `bf${++seq}`;
   const id = (s) => `${p}-${s}`;
   const opts = initial?.options ?? { node_type: defaults.node_type, parts: defaults.default_parts, moieties: defaults.moieties };
-  const nameIn = withName ? h("input", { id: id("name"), type: "text", required: true, maxlength: 200, value: name }) : null;
+  const nameIn = withName ? h("input", { id: id("name"), type: "text", required: nameRequired, maxlength: 200, value: name }) : null;
   // Campos de texto com máscara: o seletor nativo segue o idioma do navegador.
   const date = h("input", { id: id("date"), type: "text", inputmode: "numeric", autocomplete: "off", required: true,
     placeholder: "DD/MM/AAAA", maxlength: 10, value: initial?.date ? formatDateFull(initial.date) : "" });
@@ -131,7 +131,7 @@ export function birthForm({ title, submitLabel, withName = false, name = "", ini
     ++resolveSeq; // resposta atrasada não apaga as opções do 409
     error.textContent = "";
     const b = birth();
-    if (nameIn && !nameIn.value.trim()) return void (error.textContent = "Dê um nome ao mapa.");
+    if (nameIn && nameRequired && !nameIn.value.trim()) return void (error.textContent = "Dê um nome ao mapa.");
     if (!b.date) return void (error.textContent = date.value ? "Data inválida (use DD/MM/AAAA, de 1800 a 2399)." : "Informe a data.");
     if (!b.time) return void (error.textContent = time.value ? "Hora inválida (use HH:MM, 24 h)." : "Informe a hora.");
     if (!b.place) return void (error.textContent = "Escolha a cidade na lista.");

@@ -4,6 +4,7 @@
 // recursos externos). Fontes: as do sistema (web fonts não entram).
 import { SPRITE_URL } from "../glyphs.js";
 import { buildPdf } from "./pdf.js";
+import { chartReport } from "./report.js";
 
 const NS = "http://www.w3.org/2000/svg";
 const SIZE = 600;
@@ -42,10 +43,17 @@ async function spriteDoc() {
 
 // Devolve o texto do SVG autossuficiente. theme: "night" | "parchment" | null
 // (o atual); background: cor do fundo (padrão: a do tema).
-export async function wheelSvg(wheel, theme = null, background = null) {
+export async function wheelSvg(wheel, theme = null, background = null, visibleLayers = false) {
   const src = wheel.shadowRoot?.querySelector("svg");
   if (!src) throw new Error("A roda ainda não foi desenhada.");
   const svg = src.cloneNode(true);
+  svg.querySelectorAll(".selected").forEach((element) => element.classList.remove("selected"));
+  if (visibleLayers) {
+    for (const [attr, selector] of [["hide-houses", ".houses"], ["hide-aspects", ".aspects"], ["hide-stars", ".stars"],
+      ["hide-points", ".point, .point-label, .point-leader"]]) {
+      if (wheel.hasAttribute(attr)) svg.querySelectorAll(selector).forEach((element) => element.remove());
+    }
+  }
   svg.setAttribute("xmlns", NS);
   svg.setAttribute("width", SIZE);
   svg.setAttribute("height", SIZE);
@@ -82,26 +90,28 @@ export async function wheelSvg(wheel, theme = null, background = null) {
   return new XMLSerializer().serializeToString(svg);
 }
 
-async function rasterize(svgText, scale, mime, quality) {
-  const url = URL.createObjectURL(new Blob([svgText], { type: "image/svg+xml" }));
-  try {
-    const img = new Image();
-    img.decoding = "sync";
-    await new Promise((ok, fail) => {
-      img.onload = ok;
-      img.onerror = () => fail(new Error("Não foi possível gerar a imagem."));
-      img.src = url;
-    });
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = SIZE * scale;
-    const ctx = canvas.getContext("2d");
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise((ok) => canvas.toBlob(ok, mime, quality));
-    if (!blob) throw new Error("Não foi possível gerar a imagem.");
-    return { blob, width: canvas.width, height: canvas.height };
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+export async function rasterize(svgText, scale, mime, quality) {
+  // A política de imagens do servidor permite data:, mas não URLs blob:.
+  const url = await new Promise((ok, fail) => {
+    const reader = new FileReader();
+    reader.onload = () => ok(reader.result);
+    reader.onerror = () => fail(new Error("Não foi possível preparar a imagem."));
+    reader.readAsDataURL(new Blob([svgText], { type: "image/svg+xml;charset=utf-8" }));
+  });
+  const img = new Image();
+  img.decoding = "sync";
+  await new Promise((ok, fail) => {
+    img.onload = ok;
+    img.onerror = () => fail(new Error("Não foi possível gerar a imagem."));
+    img.src = url;
+  });
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = SIZE * scale;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise((ok) => canvas.toBlob(ok, mime, quality));
+  if (!blob) throw new Error("Não foi possível gerar a imagem.");
+  return { blob, width: canvas.width, height: canvas.height };
 }
 
 export async function wheelSvgBlob(wheel) {
@@ -109,14 +119,14 @@ export async function wheelSvgBlob(wheel) {
 }
 
 export async function wheelPngBlob(wheel, scale = 3) {
-  return (await rasterize(await wheelSvg(wheel), scale, "image/png")).blob;
+  return (await rasterize(await wheelSvg(wheel, null, null, true), scale, "image/png")).blob;
 }
 
 // PDF em A4 com a roda nas cores do pergaminho (o tema de impressão), em fundo branco.
-export async function wheelPdfBlob(wheel, { title, subtitle }) {
+export async function wheelPdfBlob(wheel, { title, subtitle, chart, time, birth, warnings }) {
   const { blob, width, height } = await rasterize(await wheelSvg(wheel, "parchment", "#ffffff"), 3, "image/jpeg", 0.92);
   const jpeg = new Uint8Array(await blob.arrayBuffer());
-  return new Blob([buildPdf({ jpeg, width, height, title, subtitle })], { type: "application/pdf" });
+  return new Blob([buildPdf({ jpeg, width, height, title, subtitle, sections: chartReport({ chart, time, birth, warnings }) })], { type: "application/pdf" });
 }
 
 // Nome de arquivo seguro a partir do título do mapa.

@@ -9,10 +9,11 @@ export function renderHome(outlet) {
   outlet.append(birthForm({
     title: "Calcular mapa",
     submitLabel: "Calcular",
+    withName: true, nameRequired: false,
     defaults: currentSettings(),
-    async onSubmit(birth) {
+    async onSubmit(birth, name) {
       const result = await compute(birth);
-      sessionStorage.setItem("algedi_last", JSON.stringify({ birth, result }));
+      sessionStorage.setItem("algedi_last", JSON.stringify({ birth, result, name }));
       navigate("/mapa");
     },
   }));

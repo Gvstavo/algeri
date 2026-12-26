@@ -11,11 +11,11 @@ const SIZE = 600;
 const C = SIZE / 2;
 const R = {
   outer: 292, zodiacIn: 248, glyphSign: 270,
-  degreeIn: 234, star: 226,
+  degreeIn: 234, star: 240,
   planet: 204, planetDeg: 180, planetTick: 234,
   houseNum: 112, aspect: 96,
 };
-const MIN_SEP = 7; // graus entre glifos na roda
+const MIN_SEP = 9; // espaço para as áreas de interação dos corpos
 
 // Limites do domínio (docs/api.md): o excedente indica resposta corrompida.
 const MAX = { planets: 7, parts: 7, aspects: 64, stars: 64, conjunctions: 256 };
@@ -58,9 +58,24 @@ svg { width: 100%; height: auto; display: block; font-family: var(--font-data); 
 .cusp { stroke: var(--color-text-muted); stroke-width: 0.8; }
 .angle { stroke: var(--color-accent); stroke-width: 2; }
 .angle-label { fill: var(--color-accent-strong); font-size: 13px; font-weight: 600; }
+.angle-control { cursor: pointer; }
+.angle-control:focus { outline: none; }
+.angle-hit { fill: transparent; pointer-events: all; }
+.angle-control:hover .angle-hit, .angle-control:focus .angle-hit, .angle-control.selected .angle-hit { fill: var(--color-accent); fill-opacity: .15; stroke: var(--color-accent); stroke-width: 1; }
 .house-num { fill: var(--color-text-muted); font-size: 11px; }
 .g { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.planet { color: var(--color-text); }
+.planet { color: var(--color-text); cursor: pointer; }
+.point { cursor: pointer; }
+.planet-hit { fill: transparent; stroke: none; pointer-events: all; }
+.planet-marker { visibility: hidden; fill: none; stroke: var(--color-accent); stroke-width: 1.4; pointer-events: none; }
+.planet:hover .planet-marker, .planet:focus .planet-marker, .planet.selected .planet-marker,
+.point:hover .planet-marker, .point:focus .planet-marker, .point.selected .planet-marker { visibility: visible; }
+.planet:focus, .point:focus { outline: none; }
+:host([hide-houses]) .houses, :host([hide-aspects]) .aspects, :host([hide-stars]) .stars, :host([hide-points]) .point, :host([hide-points]) .point-label, :host([hide-points]) .point-leader { display: none; }
+.stars { pointer-events: visiblePainted; }
+.star-mark:focus, .star-mark.selected { outline: none; stroke: var(--color-accent); stroke-width: 2; }
+.star-mark { fill: var(--color-text); stroke: none; }
+.star-mark.conjunction { fill: var(--color-accent); }
 .point { color: var(--color-accent); }
 .deg { fill: var(--color-text-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
 .leader { stroke: var(--color-text-muted); stroke-width: 0.6; }
@@ -139,7 +154,7 @@ class AstroWheel extends HTMLElement {
       return;
     }
     const asc = chart.angles.asc;
-    const svg = el("svg", { viewBox: `0 0 ${SIZE} ${SIZE}`, role: "img" });
+    const svg = el("svg", { viewBox: `0 0 ${SIZE} ${SIZE}`, role: "group", "aria-label": "Roda do mapa astral" });
     title(svg, "Roda do mapa astral");
 
     this.#zodiac(svg, asc);
@@ -208,13 +223,26 @@ class AstroWheel extends HTMLElement {
       const [ax2, ay2] = polar(C, C, R.outer + 6, lon, asc);
       el("line", { class: "angle", x1: ax1, y1: ay1, x2: ax2, y2: ay2 }, g);
       const [x, y] = polar(C, C, R.houseNum + 24, labelAt[k], asc);
-      const t = el("text", { class: "angle-label", x, y: y - 7, "text-anchor": "middle", "dominant-baseline": "central" }, g);
+      const control = el("g", { class: "angle-control", tabindex: 0, role: "button" }, g);
+      el("rect", { class: "angle-hit", x: x - 27, y: y - 20, width: 54, height: 38, rx: 4 }, control);
+      const t = el("text", { class: "angle-label", x, y: y - 7, "text-anchor": "middle", "dominant-baseline": "central" }, control);
       t.textContent = label;
       const { sign, text } = formatLon(lon);
-      const d = el("text", { class: "deg", x: x - 5, y: y + 8, "text-anchor": "middle", "dominant-baseline": "central" }, g);
+      const d = el("text", { class: "deg", x: x - 5, y: y + 8, "text-anchor": "middle", "dominant-baseline": "central" }, control);
       d.textContent = text;
-      glyphAt(g, sign.id, x + 22, y + 8, 11, `sign ${sign.element}`);
-      title(t, `${label} ${text} ${sign.name}`);
+      glyphAt(control, sign.id, x + 22, y + 8, 11, `sign ${sign.element}`);
+      const description = `${label} ${text} ${sign.name}`;
+      control.setAttribute("aria-label", description);
+      title(control, description);
+      const select = () => {
+        svg.querySelectorAll(".selected").forEach((node) => node.classList.remove("selected"));
+        control.classList.add("selected");
+        this.dispatchEvent(new CustomEvent("body-select", { detail: { kind: "angle", id: label.toLowerCase() }, bubbles: true, composed: true }));
+      };
+      control.addEventListener("click", select);
+      control.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); select(); }
+      });
     }
   }
 
@@ -232,29 +260,70 @@ class AstroWheel extends HTMLElement {
       const info = glyphFor(it.id) ?? { glyph: "lot", name: it.id };
       const [tx1, ty1] = polar(C, C, R.planetTick, it.lon, asc);
       const [tx2, ty2] = polar(C, C, R.planetTick - 6, it.lon, asc);
-      el("line", { class: "leader", x1: tx1, y1: ty1, x2: tx2, y2: ty2 }, g);
+      el("line", { class: it.cls === "point" ? "leader point-leader" : "leader", x1: tx1, y1: ty1, x2: tx2, y2: ty2 }, g);
       const [lx, ly] = polar(C, C, R.planet + 13, shown[k], asc);
-      el("line", { class: "leader", x1: tx2, y1: ty2, x2: lx, y2: ly }, g);
+      el("line", { class: it.cls === "point" ? "leader point-leader" : "leader", x1: tx2, y1: ty2, x2: lx, y2: ly }, g);
       const [x, y] = polar(C, C, R.planet, shown[k], asc);
       const bg = glyphAt(g, info.glyph, x, y, it.cls === "planet" ? 22 : 17, it.cls);
       const label = `${info.name} ${fmtDeg(it.lon)}${it.retro ? " retrógrado" : ""}`;
       title(bg, label);
+      {
+        const hit = el("circle", { class: "planet-hit", cx: x, cy: y, r: 15 });
+        bg.prepend(hit);
+        const marker = el("g", { class: "planet-marker", "aria-hidden": "true" }, bg);
+        el("circle", { cx: x, cy: y, r: 15 }, marker);
+        el("circle", { cx: x, cy: y, r: 19 }, marker);
+        for (const [x1, y1, x2, y2] of [
+          [x - 30, y, x - 23, y], [x + 23, y, x + 30, y],
+          [x, y - 30, x, y - 23], [x, y + 23, x, y + 30],
+        ]) el("line", { x1, y1, x2, y2 }, marker);
+        bg.setAttribute("tabindex", "0");
+        bg.setAttribute("role", "button");
+        bg.setAttribute("aria-label", label);
+        const select = () => {
+          svg.querySelectorAll(".selected").forEach((node) => node.classList.remove("selected"));
+          bg.classList.add("selected");
+          this.dispatchEvent(new CustomEvent("body-select", { detail: { kind: it.cls, id: it.id }, bubbles: true, composed: true }));
+        };
+        bg.addEventListener("click", select);
+        bg.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" || event.key === " ") { event.preventDefault(); select(); }
+        });
+      }
       const [dx, dy] = polar(C, C, R.planetDeg, shown[k], asc);
-      const t = el("text", { class: "deg", x: dx, y: dy, "text-anchor": "middle", "dominant-baseline": "central" }, g);
+      const t = el("text", { class: it.cls === "point" ? "deg point-label" : "deg", x: dx, y: dy, "text-anchor": "middle", "dominant-baseline": "central" }, g);
       t.textContent = fmtDeg(it.lon) + (it.retro ? " R" : "");
     });
     return new Map(items.map((it) => [it.id, it.lon]));
   }
 
-  // Só as estrelas em conjunção com algum ponto do mapa (evita poluição).
+  // Estrelas ficam no anel externo, separadas dos glifos planetários.
   #stars(svg, chart, asc) {
     const g = el("g", { class: "stars" }, svg);
     const names = new Set(chart.star_conjunctions.map((c) => c.star));
     for (const s of chart.fixed_stars) {
-      if (!names.has(s.name)) continue;
       const [x, y] = polar(C, C, R.star, s.longitude, asc);
-      const sg = glyphAt(g, "star", x, y, 10, "star-mark");
-      title(sg, `${s.name} ${fmtDeg(s.longitude)}`);
+      const radius = names.has(s.name) ? 2.6 : 1.6;
+      const points = Array.from({ length: 16 }, (_, i) => {
+        const angle = i * Math.PI / 8 - Math.PI / 2;
+        const r = i % 2 ? radius * 0.4 : radius;
+        return `${x + r * Math.cos(angle)},${y + r * Math.sin(angle)}`;
+      }).join(" ");
+      const sg = el("polygon", { class: names.has(s.name) ? "star-mark conjunction" : "star-mark", points }, g);
+      const label = `${s.name} ${fmtDeg(s.longitude)} ${formatLon(s.longitude).sign.name}${names.has(s.name) ? ", em conjunção" : ""}`;
+      sg.setAttribute("tabindex", "0");
+      sg.setAttribute("role", "button");
+      sg.setAttribute("aria-label", label);
+      title(sg, label);
+      const select = () => {
+        svg.querySelectorAll(".selected").forEach((node) => node.classList.remove("selected"));
+        sg.classList.add("selected");
+        this.dispatchEvent(new CustomEvent("body-select", { detail: { kind: "star", id: s.name }, bubbles: true, composed: true }));
+      };
+      sg.addEventListener("click", select);
+      sg.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); select(); }
+      });
     }
   }
 

@@ -1,11 +1,13 @@
 // Prévia do mapa (/mapa): roda e tabelas do último cálculo; com sessão,
 // permite salvar. chartView também serve ao mapa salvo (/mapas/{id}).
 import { h, withBusy } from "../dom.js";
-import { charts, fixtureMode } from "../api.js";
+import { charts, compute, fixtureMode } from "../api.js";
 import { navigate } from "../router.js";
 import { session } from "../session.js";
-import { formatBirthLocal, formatDateFull } from "../time-format.js";
+import { formatBirthLocal, formatDateFull, orb } from "../time-format.js";
 import "../components/astro-wheel.js";
+import { birthForm } from "../components/birth-form.js";
+import { formatLon, glyphFor, ELEMENT_NAMES } from "../glyphs.js";
 import { wheelExport } from "../components/wheel-export.js";
 import "../tables/dignity-table.js";
 import "../tables/aspect-table.js";
@@ -30,6 +32,7 @@ async function loadLast() {
 // Cabeçalho, avisos, roda e tabelas. extra: nós a mais nos avisos.
 export function chartView({ title, birth, result, extraWarnings = [] }) {
   const { chart, time } = result;
+  document.body.dataset.chartSect = chart.sect;
   const warnings = [...chart.warnings, ...(time.warnings ?? [])].map((w) => WARNINGS[w] ?? w);
   const make = (tag) => { const el = h(tag, {}); el.chart = chart; return el; };
   const all = [...warnings.map((w) => h("li", {}, w)), ...extraWarnings];
@@ -38,21 +41,88 @@ export function chartView({ title, birth, result, extraWarnings = [] }) {
   const when = formatBirthLocal(birth.date, birth.time);
   const subtitle = `${place} · ${when} · ${time.result.label} · ${sect}`;
   const wheel = make("astro-wheel");
+  const info = h("aside", { class: "planet-info", "aria-live": "polite" },
+    h("p", {}, "Selecione um corpo ou ângulo na roda para ver seus dados."));
+  wheel.addEventListener("body-select", (event) => {
+    const { id, kind } = event.detail;
+    const angleLongitudes = { asc: chart.angles.asc, dsc: (chart.angles.asc + 180) % 360,
+      mc: chart.angles.mc, ic: (chart.angles.mc + 180) % 360 };
+    const body = kind === "angle" ? { longitude: angleLongitudes[id] }
+      : kind === "planet" ? chart.planets.find((p) => p.id === id)
+      : kind === "star" ? chart.fixed_stars.find((s) => s.name === id)
+      : id === "north_node" ? chart.nodes.north
+      : id === "south_node" ? chart.nodes.south
+      : chart.parts.find((p) => p.id === id);
+    if (!body) return;
+    const pos = formatLon(body.longitude);
+    const row = (label, value) => [h("dt", {}, label), h("dd", {}, value)];
+    const conjunctions = kind === "star" ? [] : chart.star_conjunctions.filter((c) => c.point === id).sort((a, b) => a.orb - b.orb);
+    const details = [h("h2", {}, kind === "star" ? body.name : kind === "angle" ? id.toUpperCase() : glyphFor(id)?.name ?? id),
+      h("p", {}, `${pos.text} ${pos.sign.name}`),
+      h("dl", {}, row("Longitude", `${body.longitude.toFixed(4)}°`),
+        Number.isFinite(body.latitude) ? row("Latitude", `${body.latitude.toFixed(4)}°`) : null,
+        Number.isFinite(body.speed) ? row("Velocidade", `${body.speed.toFixed(4)}°/dia${body.retrograde ? " · retrógrado" : ""}`) : null,
+        body.house != null ? row("Casa", String(body.house)) : null,
+        Number.isFinite(body.magnitude) ? row("Magnitude", String(body.magnitude)) : null,
+        row("Elemento", ELEMENT_NAMES[pos.sign.element]))];
+    if (conjunctions.length) details.push(h("section", { class: "body-stars" }, h("h3", {}, "Estrelas fixas em conjunção"),
+      h("ul", {}, conjunctions.map((c) => h("li", {}, `${c.star} · orbe ${orb(c.orb)}`)))));
+    info.replaceChildren(...details);
+  });
+  const form = birthForm({ title: "Local e hora", submitLabel: "Calcular mapa", withName: true,
+    nameRequired: false, name: title === place ? "" : title, initial: birth,
+    async onSubmit(nextBirth, name) {
+      const nextResult = await compute(nextBirth);
+      sessionStorage.setItem("algedi_last", JSON.stringify({ birth: nextBirth, result: nextResult, name }));
+      navigate("/mapa");
+    },
+  });
+  const panels = [
+    ["Local", h("div", { class: "planetarium-panel" }, form)],
+    ["Dignidades", h("div", { class: "planetarium-panel tables" }, make("dignity-table"))],
+    ["Aspectos", h("div", { class: "planetarium-panel tables" }, make("aspect-table"))],
+    ["Pontos", h("div", { class: "planetarium-panel tables points-panel" }, make("points-table"), make("stars-table"))],
+    ["Exportar", h("div", { class: "planetarium-panel" }, wheelExport(wheel, { title, subtitle, chart, time, birth, warnings: all.map((item) => item.textContent) }))],
+  ];
+  const panelHost = h("div", { class: "panel-host" });
+  const toolbar = h("nav", { class: "planetarium-toolbar no-print", "aria-label": "Ferramentas do mapa" });
+  panels.forEach(([label, panel], index) => {
+    panel.hidden = index !== 0;
+    const close = h("button", { type: "button", class: "panel-close", "aria-label": `Fechar ${label}` }, "×");
+    panel.prepend(close);
+    const button = h("button", { type: "button", "aria-pressed": index === 0 ? "true" : "false" }, label);
+    const activate = () => {
+      panel.hidden = !panel.hidden;
+      button.setAttribute("aria-pressed", String(!panel.hidden));
+      if (!panel.hidden) panel.scrollIntoView({ block: "nearest", inline: "nearest" });
+    };
+    button.addEventListener("click", activate);
+    close.addEventListener("click", activate);
+    toolbar.append(button);
+    panelHost.append(panel);
+  });
+  for (const [label, layer] of [["Casas", "houses"], ["Linhas", "aspects"], ["Estrelas", "stars"], ["Pontos na roda", "points"]]) {
+    const button = h("button", { type: "button", "aria-pressed": "true" }, label);
+    button.addEventListener("click", () => {
+      const hidden = wheel.toggleAttribute(`hide-${layer}`);
+      button.setAttribute("aria-pressed", String(!hidden));
+    });
+    toolbar.append(button);
+  }
   return [
-    h("header", { class: "chart-head" },
-      h("h1", {}, title),
-      h("p", {}, `${place} · `, h("time", { datetime: birth.date, title: formatDateFull(birth.date) }, when), " · ",
-        h("strong", {}, time.result.label), ` · ${sect}`)),
-    all.length ? h("ul", { class: "warnings", role: "note" }, all) : null,
-    wheelExport(wheel, { title, subtitle }),
-    h("div", { class: "chart-grid" }, wheel,
-      h("div", { class: "tables" }, make("dignity-table"), make("aspect-table"))),
-    h("div", { class: "tables two" }, make("points-table"), make("stars-table")),
-  ].filter(Boolean);
+    h("div", { class: "planetarium" },
+      h("header", { class: "chart-head" }, h("h1", {}, title),
+        h("p", {}, `${place} · `, h("time", { datetime: birth.date, title: formatDateFull(birth.date) }, when),
+          " · ", h("strong", {}, time.result.label), ` · ${sect}`)),
+      all.length ? h("ul", { class: "warnings", role: "note" }, all) : null,
+      h("div", { class: "planetarium-stage" }, info, wheel), toolbar,
+      h("div", { class: "planetarium-details" }, panelHost),
+      h("div", { class: "planetarium-status" }, `${place} · ${chart.house_system === "placidus" ? "Placidus" : "Casas Iguais"} · tropical · ${sect}`)),
+  ];
 }
 
-function saveForm(birth) {
-  const name = h("input", { id: "save-name", type: "text", required: true, maxlength: 200, value: birth.place?.name ?? "" });
+function saveForm(birth, suggestedName = "") {
+  const name = h("input", { id: "save-name", type: "text", required: true, maxlength: 200, value: suggestedName || birth.place?.name || "" });
   const error = h("p", { class: "error", role: "alert" });
   const button = h("button", { type: "submit" }, "Salvar");
   const form = h("form", { class: "save-chart no-print" },
@@ -81,8 +151,9 @@ export function renderChart(outlet, _params, signal) {
       outlet.append(h("h1", {}, "Mapa"), h("p", {}, "Nenhum mapa calculado. ", h("a", { href: "/" }, "Calcular um mapa")));
       return;
     }
-    document.title = `Algedi · ${last.birth.place?.name ?? "mapa"}`;
-    outlet.append(...chartView({ title: last.birth.place?.name ?? "Mapa", birth: last.birth, result: last.result }));
-    if (session.user && last.birth.place?.tz_id) outlet.append(saveForm(last.birth));
+    const title = last.name || last.birth.place?.name || "Mapa";
+    document.title = `Algedi · ${title}`;
+    outlet.append(...chartView({ title, birth: last.birth, result: last.result }));
+    if (session.user && last.birth.place?.tz_id) outlet.append(saveForm(last.birth, last.name));
   }).catch((e) => signal.aborted || outlet.append(h("p", { class: "error", role: "alert" }, e.message)));
 }

@@ -124,3 +124,173 @@ table.data.list td a { font-weight: 500; }
   .tables.two { grid-template-columns: 1fr 1fr; }
   h1, h2, h3, caption { break-after: avoid; }
 }
+
+/* Planetário: céu profundo e painéis discretos para os dados do mapa. */
+@media screen {
+  :root:not([data-theme="parchment"]) {
+    --color-bg: #07122a;
+    --color-surface: #0b162c;
+    --color-surface-raised: #172840;
+    --color-border: #304968;
+    --color-text: #e6ecf7;
+    --color-text-muted: #aebed5;
+    --color-accent: #ffb27c;
+    --color-accent-strong: #a9d3ff;
+    --color-focus: #ffb27c;
+  }
+  body {
+    min-height: 100vh;
+    background: radial-gradient(ellipse at 50% 75%, #1b365b 0, #07122a 55%, #02040b 100%) fixed;
+  }
+  [data-theme="parchment"] body { background: var(--color-bg); }
+  .site-head {
+    position: relative; z-index: 2;
+    background: linear-gradient(rgb(2 4 11 / .85), transparent);
+    border: 0;
+  }
+  .brand { font-family: var(--font-data); font-size: .85rem; letter-spacing: .32em; text-transform: uppercase; }
+  .site-head nav a { color: var(--color-text-muted); font-size: var(--text-sm); }
+  .site-head nav a[aria-current="page"], .site-head nav a:hover { color: var(--color-text); }
+  main { min-height: calc(100vh - 10rem); }
+  .chart-head { text-align: center; }
+  .chart-head h1 { margin-bottom: .25rem; }
+  .chart-head p { margin-top: 0; }
+  .chart-grid { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .chart-grid astro-wheel { width: min(100%, 48rem); }
+  .chart-grid > .tables { width: 100%; grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr)); }
+  .tables > * { background: color-mix(in srgb, var(--color-surface) 85%, transparent); border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-4); }
+  .site-foot { background: color-mix(in srgb, var(--color-bg) 85%, transparent); }
+  @media (max-width: 40rem) {
+    .site-head { gap: var(--space-3); padding: var(--space-3); }
+    .site-head nav { order: 3; flex-basis: 100%; }
+    main { padding: var(--space-4); }
+    .tables.two { grid-template-columns: minmax(0, 1fr); }
+  }
+}
+
+/* O céu acompanha a seita do mapa exibido, sem alterar o tema salvo. */
+@media screen {
+  body[data-chart-sect="diurnal"] {
+    color-scheme: light;
+    --color-bg: #d4d9d7;
+    --color-surface: #e4e7e2;
+    --color-surface-raised: #edf0eb;
+    --color-border: #9caeaf;
+    --color-text: #263b48;
+    --color-text-muted: #475e69;
+    --color-accent: #86502e;
+    --color-accent-strong: #304f62;
+    --color-focus: #86502e;
+    --color-danger: #9a403b;
+    --color-fire: #a94439;
+    --color-earth: #536f41;
+    --color-air: #806113;
+    --color-water: #385d9c;
+    background: radial-gradient(ellipse at 50% 20%, #e1e3d9 0%, #c6d3d3 60%, #abbfc4 100%) fixed;
+  }
+  body[data-chart-sect="diurnal"] .site-head {
+    background: linear-gradient(rgb(181 198 200 / .8), transparent);
+  }
+  body[data-chart-sect="nocturnal"] {
+    color-scheme: dark;
+    --color-bg: #07122a;
+    --color-surface: #0b162c;
+    --color-surface-raised: #172840;
+    --color-border: #304968;
+    --color-text: #e6ecf7;
+    --color-text-muted: #aebed5;
+    --color-accent: #ffb27c;
+    --color-accent-strong: #a9d3ff;
+    --color-focus: #ffb27c;
+    --color-danger: #e38b84;
+    --color-fire: #e06a5f;
+    --color-earth: #9cbb84;
+    --color-air: #e2b552;
+    --color-water: #7c9ee6;
+    background:
+      radial-gradient(1px 1px at 17% 23%, #d9e9ff 99%, transparent),
+      radial-gradient(1px 1px at 72% 35%, #c1d7f4 99%, transparent),
+      radial-gradient(1.5px 1.5px at 43% 72%, #fff 99%, transparent),
+      radial-gradient(1px 1px at 85% 80%, #b8cceb 99%, transparent),
+      radial-gradient(ellipse at 50% 75%, #1b365b 0, #07122a 55%, #02040b 100%);
+    background-size: 223px 211px, 307px 251px, 419px 367px, 283px 331px, cover;
+    background-attachment: fixed;
+  }
+}
+
+/* Composição do planetário e janelas sobre a roda. */
+@media screen {
+  [data-theme="parchment"] body:not([data-chart-sect]) .site-head {
+    background: linear-gradient(#ddd4bf, transparent);
+  }
+  .planetarium { position: relative; min-height: calc(100vh - 8rem); }
+  .planetarium .chart-head { position: relative; text-align: center; }
+  .planetarium .chart-head h1 { font-size: var(--text-lg); margin: 0; }
+  .planetarium .chart-head p { margin: .2rem 0; font-size: var(--text-sm); }
+  .planetarium-stage { display: grid; grid-template-columns: minmax(12rem, 1fr) minmax(0, 48rem) minmax(16rem, 1fr); gap: 1rem; align-items: start; }
+  .planetarium-stage astro-wheel { width: min(100%, calc(100vh - 12rem)); justify-self: center; }
+  .planet-info { font-size: var(--text-sm); padding: .5rem; }
+  .planet-info h2 { font-family: var(--font-data); font-size: var(--text-lg); margin: 0; }
+  .planet-info dl { display: grid; grid-template-columns: auto 1fr; gap: .2rem .75rem; }
+  .planet-info dt { color: var(--color-text-muted); }
+  .planet-info dd { margin: 0; }
+  .body-stars { border-top: 1px solid var(--color-border); margin-top: .75rem; padding-top: .75rem; }
+  .body-stars h3 { font: 600 var(--text-sm) var(--font-data); margin: 0; }
+  .body-stars ul { margin: .4rem 0 0; padding-left: 1.25rem; }
+  .panel-host { min-width: 0; }
+  .planetarium-panel { position: relative; max-height: calc(100vh - 12rem); overflow: auto; padding: 1rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: color-mix(in srgb, var(--color-surface) 93%, transparent); box-shadow: 0 8px 24px rgb(0 0 0 / .18); }
+  .planetarium-panel[hidden] { display: none; }
+  .planetarium-panel .birth-form h1 { font: 600 var(--text-sm) var(--font-data); text-transform: uppercase; letter-spacing: .08em; }
+  .planetarium-panel .tables, .planetarium-panel.tables { display: block; }
+  .planetarium-panel.tables > * { border: 0; padding: 0; background: transparent; }
+  .panel-close { float: right; border: 0; background: transparent; padding: 0 .3rem; font-size: 1.25rem; }
+  .planetarium-toolbar { display: flex; justify-content: center; flex-wrap: wrap; gap: .3rem; width: fit-content; max-width: 100%; margin: .5rem auto; padding: .35rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
+  .planetarium-toolbar button { font-size: var(--text-xs); padding: .55rem .7rem; background: transparent; }
+  .planetarium-toolbar button[aria-pressed="true"] { background: var(--color-surface-raised); border-color: var(--color-accent-strong); }
+  .planetarium-status { text-align: center; color: var(--color-text-muted); font-size: var(--text-xs); padding: .4rem; }
+  @media (max-width: 70rem) {
+    .planetarium-stage { grid-template-columns: minmax(0, 1fr) minmax(15rem, 20rem); }
+    .planet-info { grid-column: 1 / -1; }
+  }
+  @media (max-width: 48rem) {
+    .planetarium-stage { display: flex; flex-direction: column; }
+    .planetarium-stage astro-wheel { order: 0; width: 100%; }
+    .planet-info { order: 1; }
+    .panel-host { order: 2; width: 100%; }
+    .planetarium-panel { max-height: none; }
+  }
+}
+
+@media screen {
+  body[data-chart-sect] main { max-width: none; padding: .5rem 1rem 1rem; }
+  body[data-chart-sect] .site-head { padding: .5rem 1rem; }
+  body[data-chart-sect="nocturnal"] .planetarium-status { border-top: 1px solid var(--color-border); background: rgb(2 4 11 / .65); }
+  body[data-chart-sect="diurnal"] .planetarium-status { border-top: 1px solid var(--color-border); background: rgb(184 200 198 / .65); }
+}
+@media print {
+  .planetarium-panel[hidden] { display: block; }
+  .panel-close, .planet-info, .planetarium-status { display: none; }
+}
+
+/* Informações e ferramentas ficam depois da roda, também em telas pequenas. */
+@media screen {
+  .planetarium-stage { display: grid; grid-template-columns: minmax(12rem, 1fr) minmax(0, 48rem) minmax(12rem, 1fr); gap: 1rem; align-items: start; }
+  .planetarium-stage astro-wheel { grid-column: 2; width: min(100%, calc(100vh - 12rem)); }
+  .planetarium-stage .planet-info { grid-column: 1; grid-row: 1; }
+  .planetarium-details { max-width: 90rem; margin: 1rem auto; }
+  .panel-host { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 1rem; align-items: start; }
+  .planet-info { border: 1px solid var(--color-border); border-radius: var(--radius-md); background: color-mix(in srgb, var(--color-surface) 93%, transparent); padding: 1rem; }
+  .planetarium-panel { max-height: none; }
+  .panel-host .points-panel { grid-column: 1 / -1; }
+  .points-panel points-table { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr)); gap: 0 1.5rem; align-items: start; }
+  .points-panel stars-table { display: block; }
+  .planetarium-panel[hidden], .planetarium-panel.tables[hidden] { display: none; }
+  @media (max-width: 70rem) {
+    .planetarium-stage { grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr); }
+  }
+  @media (max-width: 48rem) {
+    .planetarium-stage { display: flex; flex-direction: column; }
+    .planetarium-stage astro-wheel { width: 100%; order: 0; }
+    .planetarium-stage .planet-info { width: 100%; order: 1; }
+  }
+}

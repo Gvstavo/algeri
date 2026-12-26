@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildPdf, pdfString } from "../../static/js/wheel/pdf.js";
-import { fileBase, resolveVars } from "../../static/js/wheel/export.js";
+import { fileBase, rasterize, resolveVars } from "../../static/js/wheel/export.js";
 
 test("pdfString escapa e codifica em WinAnsi", () => {
   assert.equal(pdfString("a(b)\\c"), "(a\\(b\\)\\\\c)");
@@ -41,9 +41,52 @@ test("buildPdf corta texto longo", () => {
   assert.match(text, /\(x+\.\.\.\) Tj/);
 });
 
+test("buildPdf pagina o relatório sem perder linhas", () => {
+  const lines = Array.from({ length: 120 }, (_, i) => `Registro ${i + 1}`);
+  const pdf = buildPdf({ jpeg: new Uint8Array([0xff, 0xd9]), width: 1, height: 1,
+    title: "Mapa", sections: [{ title: "Aspectos", lines }] });
+  const text = new TextDecoder("latin1").decode(pdf);
+  const count = Number(/\/Type \/Pages \/Kids \[[^\]]+\] \/Count (\d+)/.exec(text)[1]);
+  assert.ok(count > 2);
+  assert.match(text, /\(Aspectos\) Tj/);
+  for (const line of lines) assert.ok(text.includes(`(${line}) Tj`));
+  const startxref = Number(/startxref\n(\d+)/.exec(text)[1]);
+  const entries = [...text.slice(startxref).matchAll(/^(\d{10}) 00000 n $/gm)].map((m) => Number(m[1]));
+  entries.forEach((offset, i) => assert.equal(text.slice(offset, offset + `${i + 1} 0 obj`.length), `${i + 1} 0 obj`));
+});
+
 test("resolveVars", () => {
   const vars = { "--a": "#111", "--b": "var(--a)" };
   const read = (n) => vars[n] ?? "";
   assert.equal(resolveVars("fill: var(--a);", read), "fill: #111;");
   assert.equal(resolveVars("o: var(--x, 0.18);", read), "o: 0.18;");
+});
+
+test("rasterização carrega a imagem com URL data permitida pela política do servidor", async () => {
+  const original = { FileReader: globalThis.FileReader, Image: globalThis.Image, document: globalThis.document };
+  let source;
+  globalThis.FileReader = class {
+    readAsDataURL(blob) {
+      assert.match(blob.type, /^image\/svg\+xml/);
+      this.result = "data:image/svg+xml;base64,PHN2Zy8+";
+      this.onload();
+    }
+  };
+  globalThis.Image = class {
+    set src(value) { source = value; this.onload(); }
+  };
+  globalThis.document = { createElement: () => ({
+    getContext: () => ({ drawImage() {} }),
+    toBlob: (callback, mime) => callback(new Blob(["imagem"], { type: mime })),
+  }) };
+  try {
+    for (const mime of ["image/png", "image/jpeg"]) {
+      const result = await rasterize("<svg/>", 3, mime);
+      assert.match(source, /^data:image\/svg\+xml/);
+      assert.equal(result.blob.type, mime);
+      assert.equal(result.width, 1800);
+    }
+  } finally {
+    Object.assign(globalThis, original);
+  }
 });

@@ -26,7 +26,7 @@ function fit(text, size, width) {
   return chars.length <= max ? String(text) : `${chars.slice(0, max - 3).join("")}...`;
 }
 
-export function buildPdf({ jpeg, width, height, title = "", subtitle = "" }) {
+export function buildPdf({ jpeg, width, height, title = "", subtitle = "", sections = [] }) {
   const W = 595.28, H = 841.89, M = 48;
   const side = W - 2 * M;
   const imgH = side * (height / width);
@@ -35,9 +35,35 @@ export function buildPdf({ jpeg, width, height, title = "", subtitle = "" }) {
     `BT /F1 18 Tf ${M} ${H - 70} Td ${pdfString(fit(title, 18, side))} Tj ET`,
     `BT /F1 10 Tf ${M} ${H - 90} Td ${pdfString(fit(subtitle, 10, side))} Tj ET`,
   ].join("\n");
+  const pages = [];
+  let lines = [];
+  let y = H - M;
+  const newPage = () => { if (lines.length) pages.push(lines.join("\n")); lines = []; y = H - M; };
+  const write = (text, size, indent = 0) => {
+    if (y < M + 18) newPage();
+    lines.push(`BT /F1 ${size} Tf ${M + indent} ${y.toFixed(2)} Td ${pdfString(text)} Tj ET`);
+    y -= size + 5;
+  };
+  for (const section of sections) {
+    if (y < M + 65) newPage();
+    y -= 8;
+    write(section.title, 13);
+    for (const line of section.lines) {
+      const words = String(line).trim().split(/\s+/);
+      let current = "";
+      for (const word of words) {
+        const next = current ? `${current} ${word}` : word;
+        if (next.length > 100 && current) { write(current, 9); current = word; }
+        else current = next;
+      }
+      if (current) write(current, 9);
+    }
+  }
+  newPage();
+  const kids = [3, ...pages.map((_, i) => 7 + i * 2)];
   const objs = [
     "<< /Type /Catalog /Pages 2 0 R >>",
-    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    `<< /Type /Pages /Kids [${kids.map((id) => `${id} 0 R`).join(" ")}] /Count ${kids.length} >>`,
     `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im0 4 0 R >> `
       + "/Font << /F1 6 0 R >> >> /Contents 5 0 R >>",
     [`<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceRGB `
@@ -45,6 +71,11 @@ export function buildPdf({ jpeg, width, height, title = "", subtitle = "" }) {
     `<< /Length ${enc.encode(content).length} >>\nstream\n${content}\nendstream`,
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
   ];
+  pages.forEach((page, i) => {
+    const contentId = 8 + i * 2;
+    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 6 0 R >> >> /Contents ${contentId} 0 R >>`);
+    objs.push(`<< /Length ${enc.encode(page).length} >>\nstream\n${page}\nendstream`);
+  });
   const chunks = [];
   let len = 0;
   const push = (x) => { const b = typeof x === "string" ? enc.encode(x) : x; chunks.push(b); len += b.length; };
