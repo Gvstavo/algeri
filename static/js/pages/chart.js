@@ -1,7 +1,9 @@
 // Prévia do mapa (/mapa): roda e tabelas do último cálculo; com sessão,
 // permite salvar. chartView também serve ao mapa salvo (/mapas/{id}).
+import { criteriaLabel, loadInterpretations, matchesInterpretation } from "../general-notes.js";
+import { renderMarkdown } from "../components/notes-panel.js";
 import { h, withBusy } from "../dom.js";
-import { charts, compute, fixtureMode } from "../api.js";
+import { charts, compute, fixtureMode, notes } from "../api.js";
 import { navigate } from "../router.js";
 import { session } from "../session.js";
 import { formatBirthLocal, formatDateFull, orb } from "../time-format.js";
@@ -99,12 +101,55 @@ export function chartView({ title, birth, result, extraWarnings = [], reflection
       navigate("/mapa");
     },
   });
+  if (!analysis) {
+    const draft = h("textarea", { rows: 8, "aria-label": "Rascunho da análise" });
+    analysis = h("section", {}, h("h2", {}, "Rascunho da análise"),
+      h("p", {}, "Salve o mapa para guardar sua análise."), draft);
+    analysis.appendInterpretation = (text) => { draft.value += `${draft.value ? "\n\n" : ""}${text}`; draft.focus(); };
+  }
+  const matches = h("section", { class: "matching-notes", "aria-label": "Notas gerais correspondentes" }, h("h2", {}, "Notas gerais correspondentes"));
+  const matchNotice = h("div", { class: "match-notice no-print", "aria-live": "polite" });
+  if (session.user) {
+    const status = h("p", { class: "muted", role: "status" }, "Buscando notas…");
+    matches.append(status);
+    loadInterpretations(notes).then((entries) => {
+      const found = entries.filter((n) => matchesInterpretation(chart, n.criteria));
+      status.textContent = found.length ? `${found.length} nota(s) encontrada(s).` : "Nenhuma nota corresponde a este mapa.";
+      if (found.length) {
+        const count = `${found.length} ${found.length === 1 ? "nota geral corresponde" : "notas gerais correspondem"} a este mapa`;
+        matchNotice.replaceChildren(h("button", { type: "button", class: "no-print", onclick: () => {
+          if (analysisPanel.hidden) analysisButton.click();
+          analysisPanel.scrollIntoView({ block: "start" });
+        } }, `${count} · Ver na análise`));
+        analysisButton.textContent = `Análise (${found.length})`;
+      }
+      const tabs = h("nav", { class: "tabs", "aria-label": "Notas correspondentes" });
+      const content = h("div", {});
+      found.forEach((n) => {
+        const button = h("button", { type: "button", "aria-pressed": "false" }, n.title);
+        button.addEventListener("click", () => {
+          for (const b of tabs.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b === button));
+          content.replaceChildren(h("h3", {}, n.title), h("p", { class: "muted" }, criteriaLabel(n.criteria)),
+            h("div", { class: "prose" }, renderMarkdown(n.body)),
+            h("button", { type: "button", onclick: () => {
+              analysis.appendInterpretation(n.body);
+              analysis.scrollIntoView({ block: "nearest" });
+            } }, "Colar ao final"));
+        });
+        tabs.append(button);
+      });
+      matches.append(tabs, content);
+      tabs.querySelector("button")?.click();
+    }).catch((e) => { status.textContent = `Não foi possível carregar as notas: ${e.message}`; });
+  } else matches.append(h("p", {}, "Entre na sua conta para consultar suas notas gerais."));
+  const analysisPanel = h("div", { class: "planetarium-panel" }, matches, analysis);
+  let analysisButton;
   const panels = [
     ["Local", h("div", { class: "planetarium-panel" }, form)],
     ["Dignidades", h("div", { class: "planetarium-panel tables" }, make("dignity-table"))],
     ["Aspectos", h("div", { class: "planetarium-panel tables" }, make("aspect-table"))],
     ["Pontos", h("div", { class: "planetarium-panel tables points-panel" }, make("points-table"), make("stars-table"))],
-    ["Análise", h("div", { class: "planetarium-panel" }, analysis ?? h("p", {}, "Salve o mapa para escrever e guardar suas análises."))],
+    ["Análise", analysisPanel],
     ["Exportar", h("div", { class: "planetarium-panel" }, wheelExport(wheel, { title, subtitle, chart, time, birth, warnings: all.map((item) => item.textContent) }))],
   ];
   const panelHost = h("div", { class: "panel-host" });
@@ -114,6 +159,7 @@ export function chartView({ title, birth, result, extraWarnings = [], reflection
     const close = h("button", { type: "button", class: "panel-close", "aria-label": `Fechar ${label}` }, "×");
     panel.prepend(close);
     const button = h("button", { type: "button", "aria-pressed": index === 0 ? "true" : "false" }, label);
+    if (label === "Análise") analysisButton = button;
     const activate = () => {
       panel.hidden = !panel.hidden;
       button.setAttribute("aria-pressed", String(!panel.hidden));
@@ -138,6 +184,7 @@ export function chartView({ title, birth, result, extraWarnings = [], reflection
         h("p", {}, `${place} · `, h("time", { datetime: birth.date, title: formatDateFull(birth.date) }, when),
           " · ", h("strong", {}, time.result.label), ` · ${sect}`)),
       all.length ? h("ul", { class: "warnings", role: "note" }, all) : null,
+      matchNotice,
       h("div", { class: "planetarium-stage" }, info, wheel), toolbar,
       h("div", { class: "planetarium-details" }, panelHost),
       h("div", { class: "planetarium-status" }, `${place} · ${chart.house_system === "placidus" ? "Placidus" : "Casas Iguais"} · tropical · ${sect}`)),

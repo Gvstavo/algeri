@@ -38,6 +38,7 @@ button.ghost { background: transparent; }
 .city-list li[aria-selected="true"], .city-list li:hover { background: var(--color-surface-raised); }
 
 .chart-head p { color: var(--color-text-muted); }
+.match-notice:not(:empty) { margin-block: 1rem; }
 .warnings { border-left: 3px solid var(--color-accent); padding-left: var(--space-6); }
 .chart-grid { display: grid; grid-template-columns: minmax(18rem, 38rem) 1fr; gap: var(--space-6); align-items: start; }
 .tables { display: grid; gap: var(--space-6); min-width: 0; }
@@ -290,3 +291,11 @@ table.data.list td a { font-weight: 500; }
     .planetarium-stage .planet-info { width: 100%; order: 1; }
   }
 }
+
+/* Lista e editor de interpretações gerais. */
+.note-title-link { padding: 0; border: 0; background: none; color: var(--color-accent-strong); text-decoration: underline; font-weight: 500; cursor: pointer; }
+.numbered-pagination[hidden] { display: none; }
+.numbered-pagination button[aria-current="page"] { background: var(--color-accent); color: var(--color-bg); border-color: var(--color-accent); }
+.general-note-dialog { width: min(42rem, calc(100% - 2rem)); max-height: calc(100vh - 2rem); overflow: auto; padding: 1.5rem; color: var(--color-text); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.general-note-dialog::backdrop { background: rgb(0 0 0 / .65); }
+.general-note-dialog .page-head h2 { margin-top: 0; }

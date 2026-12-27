@@ -8,6 +8,7 @@ import { renderChart } from "./pages/chart.js";
 import { renderAbout, renderNotFound } from "./pages/about.js";
 import { renderLogin, renderRegister } from "./pages/auth.js";
 import { renderChartEdit, renderChartList, renderChartNew, renderChartShow } from "./pages/charts.js";
+import { renderGeneralNotes } from "./pages/general-notes.js";
 import { renderNotes } from "./pages/notes.js";
 import { renderAccount } from "./pages/account.js";
 import { renderSettings } from "./pages/settings.js";
@@ -22,6 +23,7 @@ route("/mapas/novo", renderChartNew);
 route("/mapas/:id", renderChartShow);
 route("/mapas/:id/editar", renderChartEdit);
 route("/notas", renderNotes);
+route("/notas-gerais", renderGeneralNotes);
 route("/conta", renderAccount);
 route("/configuracoes", renderSettings);
 route("*", renderNotFound);
@@ -76,7 +78,7 @@ function renderNav() {
   nav.replaceChildren(link("/", "Calcular"),
     ...(sessionStorage.getItem("algedi_last") ? [link("/mapa", "Mapa atual")] : []),
     ...(session.user
-      ? [link("/mapas", "Mapas"), link("/conta", "Conta"), link("/configuracoes", "Configurações"), link("/sobre", "Sobre"), logout]
+      ? [link("/mapas", "Mapas"), link("/notas-gerais", "Notas Gerais"), link("/conta", "Conta"), link("/configuracoes", "Configurações"), link("/sobre", "Sobre"), logout]
       : [link("/sobre", "Sobre"), link("/entrar", "Entrar"), link("/cadastro", "Criar conta")]));
   markCurrent(location.pathname);
 }

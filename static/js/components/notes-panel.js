@@ -3,6 +3,7 @@
 import { h, withBusy } from "../dom.js";
 import { notes as notesApi } from "../api.js";
 import { formatTimestamp } from "../time-format.js";
+import { decodeInterpretation } from "../general-notes.js";
 import { marked } from "../../vendor/marked/marked.esm.js";
 import DOMPurify from "../../vendor/dompurify/purify.es.mjs";
 
@@ -83,9 +84,9 @@ export function notesPanel({ heading, list, create, showChartLink = false, rich 
       h("header", {}, h("h3", {}, n.title),
         h("p", { class: "muted small" }, `Atualizada em ${formatTimestamp(n.updated_at)}`,
           showChartLink && n.chart_id ? [" · ", h("a", { href: `/mapas/${n.chart_id}` }, "ver mapa")] : null)),
-      h("div", { class: "prose note-body" }, renderMarkdown(n.body_md)),
+      h("div", { class: "prose note-body" }, renderMarkdown(decodeInterpretation(n.body_md)?.body ?? n.body_md)),
       h("div", { class: "actions no-print" },
-        h("button", { type: "button", class: "ghost", onclick: edit }, "Editar"),
+        decodeInterpretation(n.body_md) ? h("a", { href: "/notas-gerais" }, "Editar interpretação") : h("button", { type: "button", class: "ghost", onclick: edit }, "Editar"),
         h("button", { type: "button", class: "ghost danger", onclick: remove }, "Excluir")));
     const edit = () => box.replaceChildren(editor({
       title: n.title, body: n.body_md, submitLabel: "Salvar", onCancel: show, showTitle: !rich,
@@ -128,5 +129,14 @@ export function notesPanel({ heading, list, create, showChartLink = false, rich 
     },
   });
   load();
-  return h("section", { class: "notes-panel", "aria-label": heading }, h("h2", {}, heading), add, status, items, more);
+  const panel = h("section", { class: "notes-panel", "aria-label": heading }, h("h2", {}, heading), add, status, items, more);
+  panel.appendInterpretation = (text) => {
+    const target = add.querySelector(rich ? ".rich-editor" : "textarea");
+    if (rich) {
+      if (target.textContent.trim()) target.append(h("p", {}, ""));
+      for (const line of text.split("\n")) target.append(h("p", {}, line || " "));
+    } else target.value += `${target.value ? "\n\n" : ""}${text}`;
+    target.focus();
+  };
+  return panel;
 }

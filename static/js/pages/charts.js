@@ -1,6 +1,7 @@
 // Mapas salvos: lista (/mapas), novo (/mapas/novo), ver (/mapas/{id}) e
 // editar (/mapas/{id}/editar).
 import { h, withBusy } from "../dom.js";
+import { numberedPagination } from "../components/pagination.js";
 import { charts } from "../api.js";
 import { navigate } from "../router.js";
 import { currentSettings, requireLogin } from "../session.js";
@@ -18,18 +19,19 @@ export function renderChartList(outlet, _params, signal) {
   const search = h("input", { id: "chart-q", type: "search", maxlength: 200, placeholder: "Buscar pelo nome" });
   const body = h("tbody", {});
   const status = h("p", { class: "muted", "aria-live": "polite" });
-  const more = h("button", { type: "button", class: "ghost", hidden: true }, "Carregar mais");
-  let cursor = null;
+  const pagination = h("nav", { class: "actions numbered-pagination", "aria-label": "Páginas de mapas", hidden: true });
+  let cursors = [null];
+  let currentPage = 1;
   let reqSeq = 0;
 
-  async function load(reset) {
+  async function load(reset, selected = 1) {
     const mine = ++reqSeq;
-    if (reset) cursor = null;
+    if (reset) cursors = [null];
+    const cursor = cursors[selected - 1];
     try {
       const page = await charts.list({ q: search.value.trim(), cursor });
       if (mine !== reqSeq || signal.aborted) return;
-      if (reset) body.replaceChildren();
-      body.append(...page.charts.map((c) => {
+      body.replaceChildren(...page.charts.map((c) => {
         const [d, t] = c.birth_local.split("T");
         const remove = h("button", { type: "button", class: "ghost danger", "aria-label": `Excluir mapa ${c.name}` }, "Excluir");
         remove.addEventListener("click", () => {
@@ -47,24 +49,27 @@ export function renderChartList(outlet, _params, signal) {
           h("td", { class: "num" }, h("time", { datetime: d, title: formatDateFull(d) }, formatBirthLocal(d, t))), h("td", {}, c.place_name),
           h("td", { class: "no-print" }, remove));
       }));
-      cursor = page.next_cursor;
-      more.hidden = !cursor;
+      currentPage = selected;
+      if (cursors[selected] !== page.next_cursor) {
+        cursors = cursors.slice(0, selected);
+        if (page.next_cursor) cursors.push(page.next_cursor);
+      }
+      numberedPagination(pagination, currentPage, cursors.length, (number) => load(false, number));
       status.textContent = body.childElementCount ? "" : search.value.trim() ? "Nenhum mapa com esse nome." : "Nenhum mapa salvo ainda.";
     } catch (e) {
       if (mine === reqSeq) status.textContent = e.message;
     }
   }
   let timer = 0;
-  search.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => load(true), 250); });
+  search.addEventListener("input", () => { reqSeq++; pagination.hidden = true; clearTimeout(timer); timer = setTimeout(() => load(true), 250); });
   signal.addEventListener("abort", () => clearTimeout(timer));
-  more.addEventListener("click", () => withBusy(more, () => load(false)));
   outlet.append(
     h("div", { class: "page-head" }, h("h1", {}, "Meus mapas"), h("a", { class: "button primary", href: "/mapas/novo" }, "Novo mapa")),
     h("label", { for: "chart-q" }, "Buscar"), search,
     h("table", { class: "data list" }, h("caption", { class: "visually-hidden" }, "Mapas salvos"),
       h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Nome"), h("th", { scope: "col" }, "Nascimento"),
         h("th", { scope: "col" }, "Local"), h("th", { scope: "col", class: "no-print" }, "Ações"))), body),
-    status, more);
+    status, pagination);
   load(true);
 }
 
