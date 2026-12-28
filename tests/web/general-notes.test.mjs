@@ -44,3 +44,12 @@ test("pagina e busca em todas as interpretações, ajustando a última página",
   assert.equal(paginateInterpretations(entries.slice(0, 40), "", 3).current, 2);
   assert.equal(paginateInterpretations(entries, "inexistente", 1).total, 0);
 });
+
+ test("filtra conjunções de estrelas fixas pelo planeta e nome", () => {
+  const withStars = { ...chart, star_conjunctions: [{ star: "Algol", point: "mercury" }] };
+  assert.equal(matchesInterpretation(withStars, { planet: "mercury", star: " algol " }), true);
+  assert.equal(matchesInterpretation(withStars, { planet: "sun", star: "Algol" }), false);
+  assert.equal(matchesInterpretation(withStars, { planet: "mercury", star: "Spica" }), false);
+  const criteria = { planet: "mercury", star: "Algol" };
+  assert.deepEqual(decodeInterpretation(encodeInterpretation(criteria, "Texto")).criteria, criteria);
+});

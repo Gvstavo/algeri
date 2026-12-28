@@ -23,6 +23,8 @@ export function renderGeneralNotes(outlet, _params, signal) {
   };
   function edit(note = null) {
     const c = note?.criteria ?? {};
+    const star = h("input", { id: "gn-star", list: "gn-star-options", maxlength: 100, placeholder: "Qualquer estrela" });
+    const stars = "Hamal,Algol,Alcyone,Aldebaran,Rigel,Capella,Elnath,Betelgeuse,Alhena,Sirius,Canopus,Adara,Pollux,Procyon,Algieba,Regulus,Alkaid,Algorab,Spica,Arcturus,Mimosa,Acrux,Alphecca,Hadar,Rigil Kentaurus,Dschubba,Antares,Sabik,Nunki,Vega,Altair,Deneb Algedi,Fomalhaut,Deneb,Achernar".split(",");
     const fields = [
       select("gn-planet", "Planeta", Object.entries(PLANETS), true),
       select("gn-sign", "Signo do planeta", SIGNS.map((s) => [s.id, s.name])),
@@ -30,15 +32,16 @@ export function renderGeneralNotes(outlet, _params, signal) {
       select("gn-aspect", "Aspecto", Object.entries(ASPECTS)),
       select("gn-other", "Outro planeta no aspecto", Object.entries(PLANETS)),
       select("gn-other-sign", "Signo do outro planeta", SIGNS.map((s) => [s.id, s.name])),
+      [h("label", { for: "gn-star" }, "Estrelas fixas em conjunção"), star],
     ];
-    const keys = ["planet", "sign", "house", "aspect", "other", "otherSign"];
+    const keys = ["planet", "sign", "house", "aspect", "other", "otherSign", "star"];
     fields.forEach(([, field], i) => { field.value = c[keys[i]] ?? ""; });
     const title = h("input", { id: "gn-title", maxlength: 200, required: true, value: note?.title ?? "" });
     const body = h("textarea", { id: "gn-body", rows: 8, maxlength: 32000, required: true });
     body.value = note?.body ?? "";
     const error = h("p", { class: "error", role: "alert" });
     const submit = h("button", { type: "submit", class: "primary" }, note ? "Salvar alterações" : "Adicionar nota");
-    const form = h("form", { class: "note-editor" }, ...fields.flat(),
+    const form = h("form", { class: "note-editor" }, ...fields.flat(), h("datalist", { id: "gn-star-options" }, ...stars.map((name) => h("option", { value: name }))),
       h("p", { class: "muted" }, "Os campos do aspecto filtram o mesmo outro planeta. Deixe-os em branco para aceitar qualquer aspecto."),
       h("label", { for: title.id }, "Título"), title, h("label", { for: body.id }, "Observação (markdown)"), body, error,
       h("div", { class: "actions" }, submit, h("button", { type: "button", onclick: () => dialog.close() }, "Cancelar")));

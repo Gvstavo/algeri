@@ -3,7 +3,7 @@
 // decanos → cúspides → planetas (com anti-colisão) → nodos e partes →
 // estrelas fixas → aspectos no centro. Só createElementNS/textContent.
 
-import { SIGNS, glyphFor, formatLon, SPRITE_URL, PLANET_COLORS } from "../glyphs.js";
+import { SIGNS, PLANETS, glyphFor, formatLon, SPRITE_URL, PLANET_COLORS } from "../glyphs.js";
 import { norm, polar, spread } from "../wheel/geometry.js";
 import { antiscia, contraAntiscia } from "../wheel/reflections.js";
 
@@ -11,7 +11,7 @@ const NS = "http://www.w3.org/2000/svg";
 const SIZE = 600;
 const C = SIZE / 2;
 const R = {
-  outer: 292, zodiacIn: 248, glyphSign: 270,
+  outer: 292, zodiacIn: 248, glyphSign: 282,
   degreeIn: 234, star: 240,
   planet: 204, planetDeg: 180, planetTick: 234,
   houseNum: 112, aspect: 96,
@@ -52,6 +52,7 @@ svg { width: 100%; height: auto; display: block; font-family: var(--font-data); 
 .sector.water { fill: var(--color-water); }
 .sector { fill-opacity: var(--element-sector-opacity, 0.18); }
 .sign { stroke-width: 1.6; }
+.ruler { color: var(--color-text); }
 .fire { color: var(--color-fire); } .earth { color: var(--color-earth); }
 .air { color: var(--color-air); } .water { color: var(--color-water); }
 .tick { stroke: var(--color-text-muted); stroke-width: 0.6; }
@@ -196,6 +197,7 @@ class AstroWheel extends HTMLElement {
     title(svg, "Roda do mapa astral");
 
     this.#zodiac(svg, asc);
+    this.#rulers(svg, asc);
     this.#degrees(svg, asc);
     this.#cusps(svg, chart, asc);
     const bodies = this.#bodies(svg, chart, asc);
@@ -214,7 +216,7 @@ class AstroWheel extends HTMLElement {
       const a = i * 30;
       el("path", { class: `sector ${s.element} sign-${s.id}`, d: sectorPath(R.zodiacIn, R.outer, a, a + 30, asc) }, g);
       const [x, y] = polar(C, C, R.glyphSign, a + 15, asc);
-      const sg = glyphAt(g, s.id, x, y, 24, `sign ${s.element} sign-${s.id}`);
+      const sg = glyphAt(g, s.id, x, y, 17, `sign ${s.element} sign-${s.id}`);
       title(sg, s.name);
     });
     for (const r of [R.outer, R.zodiacIn, R.degreeIn, R.aspect]) {
@@ -224,6 +226,49 @@ class AstroWheel extends HTMLElement {
       const [x1, y1] = polar(C, C, R.zodiacIn, a, asc);
       const [x2, y2] = polar(C, C, R.outer, a, asc);
       el("line", { class: "ring", x1, y1, x2, y2 }, g);
+    }
+  }
+
+  #rulers(svg, asc) {
+    const g = el("g", { class: "rulers" }, svg);
+    // Limites exclusivos dos termos egípcios, conforme dignity_tables.c.
+    const terms = [
+      [["jupiter",6],["venus",12],["mercury",20],["mars",25],["saturn",30]],
+      [["venus",8],["mercury",14],["jupiter",22],["saturn",27],["mars",30]],
+      [["mercury",6],["jupiter",12],["venus",17],["mars",24],["saturn",30]],
+      [["mars",7],["venus",13],["mercury",19],["jupiter",26],["saturn",30]],
+      [["jupiter",6],["venus",11],["saturn",18],["mercury",24],["mars",30]],
+      [["mercury",7],["venus",17],["jupiter",21],["mars",28],["saturn",30]],
+      [["saturn",6],["mercury",14],["jupiter",21],["venus",28],["mars",30]],
+      [["mars",7],["venus",11],["mercury",19],["jupiter",24],["saturn",30]],
+      [["jupiter",12],["venus",17],["mercury",21],["saturn",26],["mars",30]],
+      [["mercury",7],["jupiter",14],["venus",22],["saturn",26],["mars",30]],
+      [["mercury",7],["venus",13],["jupiter",20],["mars",25],["saturn",30]],
+      [["venus",12],["jupiter",16],["mercury",19],["mars",28],["saturn",30]],
+    ];
+    const domicile = ["mars", "venus", "mercury", "moon", "sun", "mercury", "venus", "mars", "jupiter", "saturn", "saturn", "jupiter"];
+    for (const r of [260, 272]) el("circle", { class: "ring", cx: C, cy: C, r }, g);
+    function divider(lon, inner, outer) {
+      const [x1, y1] = polar(C, C, inner, lon, asc);
+      const [x2, y2] = polar(C, C, outer, lon, asc);
+      el("line", { class: "ring", x1, y1, x2, y2 }, g);
+    }
+    function ruler(sign, start, end, radius, id, label) {
+      const [x, y] = polar(C, C, radius, sign * 30 + (start + end) / 2, asc);
+      const mark = glyphAt(g, id, x, y, 9, "ruler");
+      title(mark, `${label}: ${PLANETS[id]} · ${SIGNS[sign].name} ${start}°–${end}°`);
+    }
+    for (let sign = 0; sign < 12; sign++) {
+      let start = 0;
+      for (const [id, end] of terms[sign]) {
+        divider(sign * 30 + start, 260, 272);
+        ruler(sign, start, end, 266, id, "Termo");
+        start = end;
+      }
+      for (let part = 0; part < 3; part++) {
+        divider(sign * 30 + part * 10, R.zodiacIn, 260);
+        ruler(sign, part * 10, (part + 1) * 10, 254, domicile[(sign + 4 * part) % 12], "Decano");
+      }
     }
   }
 

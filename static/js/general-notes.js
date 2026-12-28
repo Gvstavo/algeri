@@ -18,6 +18,7 @@ export function decodeInterpretation(body) {
 export function matchesInterpretation(chart, c) {
   const planet = chart.planets.find((p) => p.id === c.planet);
   if (!planet || (c.sign && planet.sign !== c.sign) || (c.house && planet.house !== Number(c.house))) return false;
+  if (c.star && !(chart.star_conjunctions ?? []).some((s) => s.point === c.planet && s.star.toLocaleLowerCase("pt-BR") === c.star.trim().toLocaleLowerCase("pt-BR"))) return false;
   if (!c.aspect && !c.other && !c.otherSign) return true;
   return chart.aspects.some((a) => {
     const otherId = a.first === c.planet ? a.second : a.second === c.planet ? a.first : null;
@@ -29,7 +30,7 @@ export function matchesInterpretation(chart, c) {
 export function criteriaLabel(c) {
   return [PLANETS[c.planet], c.sign && `em ${SIGNS.find((s) => s.id === c.sign)?.name}`,
     c.house && `na casa ${c.house}`, c.aspect && ASPECTS[c.aspect], c.other && PLANETS[c.other],
-    c.otherSign && `em ${SIGNS.find((s) => s.id === c.otherSign)?.name}`].filter(Boolean).join(" · ");
+    c.otherSign && `em ${SIGNS.find((s) => s.id === c.otherSign)?.name}`, c.star && `conjunção com ${c.star}`].filter(Boolean).join(" · ");
 }
 // A busca considera todo o acervo; a paginação limita as linhas exibidas.
 export function paginateInterpretations(entries, query, page, pageSize = 20) {

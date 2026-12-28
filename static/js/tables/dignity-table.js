@@ -3,6 +3,7 @@
 // debilidades) e pontuação de Lilly. A célula fica destacada (e marcada em
 // texto) quando o planeta é o regente. O júbilo é acidental e não pontua.
 import { h } from "../dom.js";
+import { solarState } from "./solar-state.js";
 import { caption, glyphOnly, label, position } from "./format.js";
 
 // [chave, abreviação, nome completo]
@@ -13,9 +14,11 @@ const COLS = [
 ];
 
 // Marcas do estado: dignidades maiores, júbilo e debilidades.
-function stateTags(p) {
+function stateTags(p, sun) {
   const d = p.dignity;
+  const solar = solarState(p, sun);
   const tags = [
+    solar && [solar, solar === "cazimi" ? "good" : "bad"],
     d.domicile && ["domicílio", "good"],
     d.exaltation && ["exaltado", "good"],
     [1, 4, 7, 10].includes(p.house) && ["Angular", "good"],
@@ -30,6 +33,7 @@ function stateTags(p) {
 
 class DignityTable extends HTMLElement {
   set chart(chart) {
+    const sun = chart.planets.find((p) => p.id === "sun");
     const rows = chart.planets.map((p) => {
       const d = p.dignity;
       const cells = COLS.map(([key]) => {
@@ -42,7 +46,7 @@ class DignityTable extends HTMLElement {
         h("td", { class: "nowrap" }, position(p.longitude, p.retrograde)),
         h("td", { class: "num" }, String(p.house)),
         cells,
-        h("td", { class: "state" }, stateTags(p)),
+        h("td", { class: "state" }, stateTags(p, sun)),
         h("td", { class: `num score ${d.score > 0 ? "pos-score" : d.score < 0 ? "neg-score" : ""}` },
           d.score > 0 ? `+${d.score}` : String(d.score)));
     });

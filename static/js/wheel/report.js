@@ -2,6 +2,7 @@
 import { formatLon, glyphFor } from "../glyphs.js";
 import { formatBirthLocal, orb } from "../time-format.js";
 import { norm } from "./geometry.js";
+import { solarState } from "../tables/solar-state.js";
 
 const name = (id) => ({ asc: "ASC", dsc: "DSC", mc: "MC", ic: "IC" })[id] ?? glyphFor(id)?.name ?? id;
 const position = (lon) => { const p = formatLon(lon); return `${p.text} ${p.sign.name}`; };
@@ -21,11 +22,14 @@ export function chartReport({ chart, time, birth, warnings = [] }) {
     ["Sistema", `${chart.house_system === "placidus" ? "Placidus" : "Casas Iguais"} · Zodíaco tropical · Mapa ${chart.sect === "diurnal" ? "diurno" : "noturno"}`],
     ...warnings.map((w) => ["Aviso", w]),
   ], [0.27, 0.73]);
+  const sun = chart.planets.find((p) => p.id === "sun");
   add("Planetas e dignidades", ["Planeta", "Posição", "Casa", "Pontos", "Estado"], chart.planets.map((p) => {
     const d = p.dignity;
     const states = [["domicile", "Domicílio"], ["exaltation", "Exaltação"], ["triplicity", "Triplicidade"],
       ["term", "Termo"], ["face", "Face"], ["detriment", "Exílio"], ["fall", "Queda"], ["peregrine", "Peregrino"]]
       .filter(([key]) => d[key]).map(([, label]) => label);
+    const solar = solarState(p, sun);
+    if (solar) states.push(solar === "cazimi" ? "Cazimi" : "Combusto");
     if ([1, 4, 7, 10].includes(p.house)) states.push("Angular");
     if (p.joy) states.push("Júbilo");
     return [name(p.id), `${position(p.longitude)}${p.retrograde ? " R" : ""}`, String(p.house), String(d.score), states.join(", ") || "—"];
