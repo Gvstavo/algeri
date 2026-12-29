@@ -33,6 +33,53 @@ async function loadLast() {
   return null;
 }
 
+function matchingNoteReader(notesToRead, analysis) {
+  const content = h("article", { class: "matching-note-content" });
+  let selected;
+  const searchText = (text) => text.toLocaleLowerCase("pt-BR").normalize("NFD").replace(/\p{M}/gu, "");
+  const entries = notesToRead.map((note) => {
+    const criteria = criteriaLabel(note.criteria);
+    const entry = { note, criteria, search: searchText(`${note.title} ${criteria}`) };
+    entry.button = h("button", { type: "button", "aria-pressed": "false", onclick: () => showNote(entry) }, note.title);
+    entry.item = h("li", {}, entry.button);
+    return entry;
+  });
+
+  function showNote(entry) {
+    if (entry === selected) return;
+    selected?.button.setAttribute("aria-pressed", "false");
+    selected = entry;
+    content.hidden = !entry;
+    if (!entry) return;
+    entry.button.setAttribute("aria-pressed", "true");
+    content.replaceChildren(h("h3", {}, entry.note.title), h("p", { class: "muted" }, entry.criteria),
+      h("div", { class: "prose note-body" }, renderMarkdown(entry.note.body)),
+      h("button", { type: "button", class: "no-print", onclick: () => {
+        analysis.appendInterpretation(entry.note.body);
+        analysis.scrollIntoView({ block: "nearest" });
+      } }, "Colar ao final"));
+  }
+
+  showNote(entries[0]);
+  if (entries.length === 1) return content;
+
+  const search = h("input", { type: "search" });
+  const empty = h("p", { class: "muted small", role: "status", hidden: true }, "Nenhuma nota encontrada para essa busca.");
+  const list = h("ul", { class: "matching-note-list", "aria-label": "Notas correspondentes" }, entries.map((entry) => entry.item));
+  search.addEventListener("input", () => {
+    const query = searchText(search.value.trim());
+    for (const entry of entries) entry.item.hidden = !entry.search.includes(query);
+    const first = entries.find((entry) => !entry.item.hidden);
+    list.hidden = !first;
+    empty.hidden = !!first;
+    if (!selected || selected.item.hidden) showNote(first);
+    list.scrollTop = 0;
+  });
+  return h("div", { class: "matching-note-reader" },
+    h("div", { class: "matching-note-picker no-print" }, h("label", {}, "Buscar por título ou critério", search), list, empty),
+    content);
+}
+
 // Cabeçalho, avisos, roda e tabelas. extra: nós a mais nos avisos.
 export function chartView({ title, birth, result, extraWarnings = [], reflections = null, analysis = null }) {
   const { chart, time } = result;
@@ -115,7 +162,9 @@ export function chartView({ title, birth, result, extraWarnings = [], reflection
     matches.append(status);
     loadInterpretations(notes).then((entries) => {
       const found = entries.filter((n) => matchesInterpretation(chart, n.criteria));
-      status.textContent = found.length ? `${found.length} nota(s) encontrada(s).` : "Nenhuma nota corresponde a este mapa.";
+      status.textContent = found.length
+        ? `${found.length} ${found.length === 1 ? "nota encontrada" : "notas encontradas"}.`
+        : "Nenhuma nota corresponde a este mapa.";
       if (found.length) {
         const count = `${found.length} ${found.length === 1 ? "nota geral corresponde" : "notas gerais correspondem"} a este mapa`;
         matchNotice.replaceChildren(h("button", { type: "button", class: "no-print", onclick: () => {
@@ -123,24 +172,8 @@ export function chartView({ title, birth, result, extraWarnings = [], reflection
           analysisPanel.scrollIntoView({ block: "start" });
         } }, `${count} · Ver na análise`));
         analysisButton.textContent = `Análise (${found.length})`;
+        matches.append(matchingNoteReader(found, analysis));
       }
-      const tabs = h("nav", { class: "tabs", "aria-label": "Notas correspondentes" });
-      const content = h("div", {});
-      found.forEach((n) => {
-        const button = h("button", { type: "button", "aria-pressed": "false" }, n.title);
-        button.addEventListener("click", () => {
-          for (const b of tabs.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b === button));
-          content.replaceChildren(h("h3", {}, n.title), h("p", { class: "muted" }, criteriaLabel(n.criteria)),
-            h("div", { class: "prose" }, renderMarkdown(n.body)),
-            h("button", { type: "button", onclick: () => {
-              analysis.appendInterpretation(n.body);
-              analysis.scrollIntoView({ block: "nearest" });
-            } }, "Colar ao final"));
-        });
-        tabs.append(button);
-      });
-      matches.append(tabs, content);
-      tabs.querySelector("button")?.click();
     }).catch((e) => { status.textContent = `Não foi possível carregar as notas: ${e.message}`; });
   } else matches.append(h("p", {}, "Entre na sua conta para consultar suas notas gerais."));
   const analysisPanel = h("div", { class: "planetarium-panel" }, matches, analysis);
