@@ -130,6 +130,22 @@ export function notesPanel({ heading, list, create, showChartLink = false, rich 
   });
   load();
   const panel = h("section", { class: "notes-panel", "aria-label": heading }, h("h2", {}, heading), add, status, items, more);
+  panel.exportAnalysis = async () => {
+    const texts = [];
+    let next = null;
+    do {
+      const page = await list(next);
+      for (const note of page.notes) {
+        const container = h("div", {}, renderMarkdown(decodeInterpretation(note.body_md)?.body ?? note.body_md));
+        texts.push({ title: note.title, text: analysisText(container) });
+      }
+      next = page.next_cursor;
+    } while (next);
+    const draft = add.querySelector(rich ? ".rich-editor" : "textarea");
+    const text = rich ? analysisText(draft) : draft.value.trim();
+    if (text) texts.push({ title: "Rascunho", text });
+    return texts;
+  };
   panel.appendInterpretation = (text) => {
     const target = add.querySelector(rich ? ".rich-editor" : "textarea");
     if (rich) {
@@ -139,4 +155,15 @@ export function notesPanel({ heading, list, create, showChartLink = false, rich 
     target.focus();
   };
   return panel;
+}
+
+// Preserva separações de parágrafos ao extrair texto de conteúdo formatado.
+function analysisText(root) {
+  const blocks = new Set(["P", "DIV", "H3", "H4", "BLOCKQUOTE", "LI", "BR"]);
+  const walk = (node) => {
+    if (node.nodeType === 3) return node.nodeValue;
+    const content = [...node.childNodes].map(walk).join("");
+    return blocks.has(node.nodeName) ? `${content}\n` : content;
+  };
+  return walk(root).replace(/\n{3,}/g, "\n\n").trim();
 }

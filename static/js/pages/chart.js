@@ -154,6 +154,7 @@ export function chartView({ title, birth, result, extraWarnings = [], reflection
     analysis = h("section", {}, h("h2", {}, "Rascunho da análise"),
       h("p", {}, "Salve o mapa para guardar sua análise."), draft);
     analysis.appendInterpretation = (text) => { draft.value += `${draft.value ? "\n\n" : ""}${text}`; draft.focus(); };
+    analysis.exportAnalysis = async () => draft.value.trim() ? [{ title: "Rascunho", text: draft.value.trim() }] : [];
   }
   const matches = h("section", { class: "matching-notes", "aria-label": "Notas gerais correspondentes" }, h("h2", {}, "Notas gerais correspondentes"));
   const matchNotice = h("div", { class: "match-notice no-print", "aria-live": "polite" });
@@ -184,7 +185,7 @@ export function chartView({ title, birth, result, extraWarnings = [], reflection
     ["Aspectos", h("div", { class: "planetarium-panel tables" }, make("aspect-table"))],
     ["Pontos", h("div", { class: "planetarium-panel tables points-panel" }, make("points-table"), make("stars-table"))],
     ["Análise", analysisPanel],
-    ["Exportar", h("div", { class: "planetarium-panel" }, wheelExport(wheel, { title, subtitle, chart, time, birth, warnings: all.map((item) => item.textContent) }))],
+    ["Exportar", h("div", { class: "planetarium-panel" }, wheelExport(wheel, { title, subtitle, chart, time, birth, warnings: all.map((item) => item.textContent), getAnalysis: () => analysis.exportAnalysis() }))],
   ];
   const panelHost = h("div", { class: "panel-host" });
   const toolbar = h("nav", { class: "planetarium-toolbar no-print", "aria-label": "Ferramentas do mapa" });

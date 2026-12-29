@@ -5,6 +5,8 @@
 import { SPRITE_URL } from "../glyphs.js";
 import { buildPdf } from "./pdf.js";
 import { chartReport } from "./report.js";
+import { cycleText } from "./dispositor-cycle.js";
+import { nameOf } from "../tables/format.js";
 
 const NS = "http://www.w3.org/2000/svg";
 const SIZE = 600;
@@ -122,11 +124,23 @@ export async function wheelPngBlob(wheel, scale = 3) {
   return (await rasterize(await wheelSvg(wheel, null, null, true), scale, "image/png")).blob;
 }
 
+export function pdfSections({ chart, time, birth, warnings, analysis = [], complete = true }) {
+  const sections = [];
+  if (complete) {
+    const cycle = cycleText(chart);
+    sections.push({ title: "Ciclo", lines: [cycle.chain.map(nameOf).join(" > "), cycle.status].filter(Boolean) });
+  }
+  sections.push(...analysis.map((item) => ({ title: item.title || "Análise", lines: item.text.split("\n") })));
+  if (complete) sections.push(...chartReport({ chart, time, birth, warnings }));
+  return sections;
+}
+
 // PDF em A4 com fundo branco e tema pergaminho; cores personalizadas são mantidas.
-export async function wheelPdfBlob(wheel, { title, subtitle, chart, time, birth, warnings }) {
+export async function wheelPdfBlob(wheel, { title, subtitle, chart, time, birth, warnings, analysis = [], complete = true }) {
   const { blob, width, height } = await rasterize(await wheelSvg(wheel, "parchment", "#ffffff", true), 3, "image/jpeg", 0.92);
   const jpeg = new Uint8Array(await blob.arrayBuffer());
-  return new Blob([buildPdf({ jpeg, width, height, title, subtitle, sections: chartReport({ chart, time, birth, warnings }) })], { type: "application/pdf" });
+  const sections = pdfSections({ chart, time, birth, warnings, analysis, complete });
+  return new Blob([buildPdf({ jpeg, width, height, title, subtitle, sections })], { type: "application/pdf" });
 }
 
 // Nome de arquivo seguro a partir do título do mapa.

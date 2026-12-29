@@ -13,7 +13,7 @@ function download(blob, name) {
 }
 
 // wheel: o <astro-wheel>; title/subtitle: cabeçalho do PDF e nome do arquivo.
-export function wheelExport(wheel, { title, subtitle, chart, time, birth, warnings }) {
+export function wheelExport(wheel, { title, subtitle, chart, time, birth, warnings, getAnalysis }) {
   const status = h("span", { class: "error", role: "alert" });
   const base = fileBase(title);
   const button = (label, ext, make) => {
@@ -31,6 +31,7 @@ export function wheelExport(wheel, { title, subtitle, chart, time, birth, warnin
   return h("div", { class: "actions no-print", role: "group", "aria-label": "Exportar mapa" },
     h("span", { class: "muted small" }, "Exportar:"),
     button("PNG", "png", () => wheelPngBlob(wheel)),
-    button("PDF", "pdf", () => wheelPdfBlob(wheel, { title, subtitle, chart, time, birth, warnings })),
+    button("PDF (mapa + análise)", "pdf", async () => wheelPdfBlob(wheel, { title, subtitle, chart, time, birth, warnings, analysis: await getAnalysis(), complete: false })),
+    button("PDF (completo)", "pdf", async () => wheelPdfBlob(wheel, { title, subtitle, chart, time, birth, warnings, analysis: await getAnalysis(), complete: true })),
     status);
 }

@@ -2,7 +2,22 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildPdf, pdfString } from "../../static/js/wheel/pdf.js";
-import { fileBase, rasterize, resolveVars, wheelSvg } from "../../static/js/wheel/export.js";
+import { fileBase, pdfSections, rasterize, resolveVars, wheelSvg } from "../../static/js/wheel/export.js";
+import { readFileSync } from "node:fs";
+
+test("as duas opções incluem análise; o PDF completo inclui ciclo e tabelas", () => {
+  const { chart, time } = JSON.parse(readFileSync(new URL("../../static/fixtures/compute-sao-paulo-1990.json", import.meta.url)));
+  const args = { chart, time, birth: { date: "1990-05-15", time: "10:30:00", place: { name: "São Paulo" } },
+    analysis: [{ title: "Análise", text: "Primeiro parágrafo\nSegundo parágrafo" }] };
+  const simple = pdfSections({ ...args, complete: false });
+  const complete = pdfSections({ ...args, complete: true });
+  assert.equal(complete[0].title, "Ciclo");
+  assert.ok(complete[0].lines.length >= 1);
+  assert.deepEqual(complete.slice(1, 1 + simple.length), simple);
+  assert.deepEqual(simple[0].lines, ["Primeiro parágrafo", "Segundo parágrafo"]);
+  assert.ok(!simple.some((section) => section.title === "Ciclo"));
+  assert.ok(complete.some((section) => section.title === "Planetas e dignidades"));
+});
 
 test("pdfString escapa e codifica em WinAnsi", () => {
   assert.equal(pdfString("a(b)\\c"), "(a\\(b\\)\\\\c)");
