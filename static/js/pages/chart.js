@@ -11,6 +11,7 @@ import "../components/astro-wheel.js";
 import { birthForm } from "../components/birth-form.js";
 import { formatLon, glyphFor, ELEMENT_NAMES } from "../glyphs.js";
 import { wheelExport } from "../components/wheel-export.js";
+import { renderDispositorCycle } from "../wheel/dispositor-cycle.js";
 import { antiscia, contraAntiscia } from "../wheel/reflections.js";
 import "../tables/dignity-table.js";
 import "../tables/aspect-table.js";
@@ -185,7 +186,8 @@ export function chartView({ title, birth, result, extraWarnings = [], reflection
           " · ", h("strong", {}, time.result.label), ` · ${sect}`)),
       all.length ? h("ul", { class: "warnings", role: "note" }, all) : null,
       matchNotice,
-      h("div", { class: "planetarium-stage" }, info, wheel), toolbar,
+      h("div", { class: "planetarium-stage" }, info,
+        h("div", { class: "planetarium-wheel" }, wheel, renderDispositorCycle(chart))), toolbar,
       h("div", { class: "planetarium-details" }, panelHost),
       h("div", { class: "planetarium-status" }, `${place} · ${chart.house_system === "placidus" ? "Placidus" : "Casas Iguais"} · tropical · ${sect}`)),
   ];

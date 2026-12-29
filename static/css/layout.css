@@ -226,7 +226,7 @@ table.data.list td a { font-weight: 500; }
   .planetarium .chart-head h1 { font-size: var(--text-lg); margin: 0; }
   .planetarium .chart-head p { margin: .2rem 0; font-size: var(--text-sm); }
   .planetarium-stage { display: grid; grid-template-columns: minmax(12rem, 1fr) minmax(0, 48rem) minmax(16rem, 1fr); gap: 1rem; align-items: start; }
-  .planetarium-stage astro-wheel { width: min(100%, calc(100vh - 12rem)); justify-self: center; }
+  .planetarium-wheel { width: min(100%, calc(100vh - 12rem)); justify-self: center; }
   .planet-info { font-size: var(--text-sm); padding: .5rem; }
   .planet-info h2 { font-family: var(--font-data); font-size: var(--text-lg); margin: 0; }
   .planet-info dl { display: grid; grid-template-columns: auto 1fr; gap: .2rem .75rem; }
@@ -252,7 +252,7 @@ table.data.list td a { font-weight: 500; }
   }
   @media (max-width: 48rem) {
     .planetarium-stage { display: flex; flex-direction: column; }
-    .planetarium-stage astro-wheel { order: 0; width: 100%; }
+    .planetarium-wheel { order: 0; width: 100%; }
     .planet-info { order: 1; }
     .panel-host { order: 2; width: 100%; }
     .planetarium-panel { max-height: none; }
@@ -272,7 +272,7 @@ table.data.list td a { font-weight: 500; }
 /* Informações e ferramentas ficam depois da roda, também em telas pequenas. */
 @media screen {
   .planetarium-stage { display: grid; grid-template-columns: minmax(12rem, 1fr) minmax(0, 48rem) minmax(12rem, 1fr); gap: 1rem; align-items: start; }
-  .planetarium-stage astro-wheel { grid-column: 2; width: min(100%, calc(100vh - 12rem)); }
+  .planetarium-wheel { grid-column: 2; }
   .planetarium-stage .planet-info { grid-column: 1; grid-row: 1; }
   .planetarium-details { max-width: 90rem; margin: 1rem auto; }
   .panel-host { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 1rem; align-items: start; }
@@ -287,10 +287,16 @@ table.data.list td a { font-weight: 500; }
   }
   @media (max-width: 48rem) {
     .planetarium-stage { display: flex; flex-direction: column; }
-    .planetarium-stage astro-wheel { width: 100%; order: 0; }
     .planetarium-stage .planet-info { width: 100%; order: 1; }
   }
 }
+
+.dispositor-cycle { margin-top: .5rem; padding: .75rem 1rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); break-inside: avoid; }
+.dispositor-cycle h2 { margin: 0; font-size: var(--text-lg); }
+.dispositor-cycle p { margin: .25rem 0 0; font-size: var(--text-sm); }
+.dispositor-cycle ol { display: flex; flex-wrap: wrap; gap: .35rem .65rem; list-style: none; margin: .5rem 0; padding: 0; }
+.dispositor-cycle li { display: flex; align-items: center; gap: .65rem; white-space: nowrap; }
+.dispositor-cycle li > [aria-hidden] { color: var(--color-text-muted); }
 
 /* Lista e editor de interpretações gerais. */
 .note-title-link { padding: 0; border: 0; background: none; color: var(--color-accent-strong); text-decoration: underline; font-weight: 500; cursor: pointer; }
